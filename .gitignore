@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+tv_checker.db
+tv_list.xlsx
+dashboard.html
+output/
+.env
+.env.*
+!.env.example
+overrides.csv
+*.db
+*.db-journal
+/demo_dashboard.html
+/demo_tv_list.xlsx

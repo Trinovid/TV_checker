@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Library Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f3;
+    --surface-1: #ffffff;
+    --surface-2: #f0f0ee;
+    --border: #e2e2df;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-1-soft: #cce3fd;
+    --accent-ink: #1757ac;
+    --good: #0aac23;
+    --good-ink: #006c10;
+    --good-soft: #e3f5e6;
+    --warning: #fbb315;
+    --warning-soft: #fff4d6;
+    --warning-ink: #7a5200;
+    --critical: #dc3c3d;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 1px rgba(0,0,0,.03);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --bg: #111111;
+      --surface-1: #191919;
+      --surface-2: #222222;
+      --border: #2e2e2e;
+      --grid: #2a2a2a;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-1-soft: #0e3d7e;
+      --accent-ink: #84b9f3;
+      --good-ink: #5fd472;
+      --good-soft: #10301a;
+      --warning-soft: #3a2c08;
+      --warning-ink: #fbb315;
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --border: #2e2e2e;
+    --grid: #2a2a2a;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;
+    --series-1-soft: #0e3d7e;
+    --accent-ink: #84b9f3;
+    --good-ink: #5fd472;
+    --good-soft: #10301a;
+    --warning-soft: #3a2c08;
+    --warning-ink: #fbb315;
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-ink); }
+  /* Full-width, fluid layout: the page uses the whole window and grids fit as many columns as
+     the screen allows. --poster is the poster width: it grows a little with the window and the
+     size control (S/M/L/XL) scales it. */
+  :root { --scale: 1; --poster: calc(clamp(112px, 6vw, 176px) * var(--scale)); --gap: clamp(12px, 0.9vw, 20px); }
+  :root[data-size="s"] { --scale: .78; }
+  :root[data-size="l"] { --scale: 1.3; }
+  :root[data-size="xl"] { --scale: 1.65; }
+  .wrap { margin: 0; padding: 0 clamp(14px, 2.2vw, 56px) 64px; }
+  @media (min-width: 2200px) { body { font-size: 15px; } }
+
+  /* ---------- header & tabs ---------- */
+  header { padding: 28px 0 0; display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 26px; margin: 0; letter-spacing: -.01em; }
+  header .meta { color: var(--text-secondary); font-size: 13px; margin-left: auto; text-align: right; }
+  .badge-demo {
+    display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 999px; background: var(--warning-soft); color: var(--warning-ink);
+    vertical-align: middle; margin-left: 8px;
+  }
+  .head-controls { display: inline-flex; gap: 8px; align-items: center; margin-left: 10px; vertical-align: middle; }
+  .head-controls .seg button { padding: 4px 9px; min-height: 0; font-size: 12px; }
+  .theme-btn {
+    background: var(--surface-1); border: 1px solid var(--border); color: var(--text-primary);
+    border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; margin-left: 8px;
+  }
+  nav.tabs {
+    display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 20px 0 24px;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  nav.tabs button {
+    background: none; border: 0; font: inherit; color: var(--text-secondary); cursor: pointer;
+    padding: 10px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+  }
+  nav.tabs button:hover { color: var(--text-primary); }
+  nav.tabs button[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--series-1); font-weight: 600; }
+  nav.tabs .count {
+    font-size: 11px; background: var(--surface-2); color: var(--text-secondary); border-radius: 999px;
+    padding: 1px 7px; margin-left: 6px; font-weight: 500;
+  }
+  section[hidden] { display: none !important; }
+
+  /* ---------- cards / tiles ---------- */
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  .kpi { padding: 16px 18px; }
+  .kpi .label { color: var(--text-secondary); font-size: 12.5px; }
+  .kpi .value { font-size: 30px; font-weight: 650; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+  .kpi.link { cursor: pointer; }
+  .kpi.link:hover { border-color: var(--series-1); }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); gap: var(--gap); align-items: start; }
+  .panel { padding: 18px 20px; }
+  .panel h2 { font-size: 15px; margin: 0 0 2px; }
+  .panel .caption { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 14px; }
+
+  /* ---------- horizontal bar chart ---------- */
+  .hbar { display: grid; grid-template-columns: minmax(80px, max-content) 1fr max-content; gap: 8px 10px; align-items: center; }
+  .hbar .lbl { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .hbar .track { position: relative; height: 18px; cursor: default; }
+  .hbar .track::before { content: ""; position: absolute; inset: 8px 0; border-top: 1px solid var(--grid); }
+  .hbar .fill { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 3px; }
+  .hbar .track:hover .fill { filter: brightness(1.12); }
+  .hbar .val { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+
+  /* ---------- meter ---------- */
+  .meter { height: 6px; border-radius: 999px; background: var(--series-1-soft); overflow: hidden; }
+  .meter > span { display: block; height: 100%; background: var(--series-1); border-radius: 999px; }
+  .meter.done > span { background: var(--good); }
+
+  /* ---------- toolbar ---------- */
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  .toolbar input[type=search], .toolbar select {
+    font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; min-height: 36px;
+  }
+  .toolbar input[type=search] { min-width: 240px; flex: 0 1 320px; }
+  .toolbar.threshold { font-size: 13px; }
+  .toolbar.threshold input[type=range] { flex: 0 1 260px; accent-color: var(--accent-ink); }
+  .toolbar.threshold span { color: var(--text-secondary); }
+  .toolbar.threshold label.stereo { margin-left: 16px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .toolbar.threshold input[type=checkbox] { accent-color: var(--accent-ink); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .seg button { font: inherit; border: 0; background: none; color: var(--text-secondary); padding: 7px 12px; cursor: pointer; min-height: 34px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  .toolbar .spacer { flex: 1; }
+  .toolbar .result-count { color: var(--text-secondary); font-size: 13px; }
+
+  /* ---------- posters ---------- */
+  .poster {
+    position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--surface-2);
+  }
+  .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .poster .ph {
+    position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 10px; color: #fff; font-weight: 650; font-size: 13px; line-height: 1.25;
+    text-shadow: 0 1px 2px rgba(0,0,0,.35);
+  }
+  .poster .ph small { font-weight: 500; opacity: .85; font-size: 11.5px; margin-top: 2px; }
+  .poster .ph .pt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  :root[data-size="s"] .poster .ph { font-size: 11.5px; padding: 8px; }
+  .poster .tag {
+    position: absolute; top: 6px; left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+    padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,.72); color: #fff; text-transform: uppercase;
+  }
+  .poster .tag.owned { background: var(--good-ink); }
+  .poster .tag.upcoming { background: #1757ac; }
+  .poster.missing img, .poster.missing .ph { filter: grayscale(1); opacity: .45; }
+  .poster.missing { outline: 2px dashed var(--border); outline-offset: -2px; }
+  .poster.upcoming img, .poster.upcoming .ph { filter: grayscale(.6); opacity: .6; }
+
+  /* ---------- library grid ---------- */
+  .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--poster), 1fr)); gap: calc(var(--gap) + 6px) var(--gap); }
+  .film {
+    display: block; align-self: start; width: 100%; cursor: pointer; background: none; border: 0; padding: 0;
+    text-align: left; font: inherit; color: inherit; text-decoration: none;
+  }
+  .film:hover .t { color: var(--accent-ink); }
+  .film:focus-visible { outline: 2px solid var(--series-1); outline-offset: 3px; border-radius: 8px; }
+  .film .t { font-weight: 600; margin-top: 8px; font-size: 13.5px; line-height: 1.3; }
+  .film .y { color: var(--text-secondary); font-size: 12.5px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+  .chip {
+    font-size: 10.5px; font-weight: 650; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border);
+    color: var(--text-secondary); background: var(--surface-1); letter-spacing: .02em;
+  }
+  .chip.hi { color: var(--accent-ink); border-color: var(--series-1-soft); }
+  .chip.warn { color: var(--warning-ink); background: var(--warning-soft); border-color: transparent; }
+
+  /* ---------- collections ---------- */
+  /* Collections sit side by side, each card as wide as its posters need, so small series share a
+     row and big ones (30+ films) take the full width. */
+  .coll-list { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: flex-start; }
+  .coll {
+    padding: 16px 18px; flex: 1 1 auto; min-width: 0;
+    width: min(100%, max(340px, calc(var(--n) * (var(--poster) + var(--gap)) - var(--gap) + 38px)));
+  }
+  .coll-head .warnings { color: var(--warning-ink); font-size: 12.5px; }
+  .coll-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .coll-head h3 { margin: 0; font-size: 16px; }
+  .coll-head .status { font-size: 12.5px; color: var(--text-secondary); }
+  .coll-head .status b { color: var(--text-primary); }
+  .coll-head .done { color: var(--good-ink); font-weight: 600; font-size: 12.5px; }
+  .coll .meter { max-width: 260px; margin: 6px 0 14px; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fill, var(--poster)); gap: calc(var(--gap) + 2px) var(--gap); }
+  .poster .tag.second { top: 29px; }   /* a second badge stacks under the first, so small posters stay readable */
+  .poster .tag.warn { background: var(--warning); color: #3a2a00; }
+  .poster .tag.check { background: var(--warning); color: #3a2a00; }
+  .hint { font-size: 12px; color: var(--warning-ink); margin-top: 4px; line-height: 1.35; }
+  .hint b { font-weight: 650; }
+  .play {
+    position: absolute; right: 6px; bottom: 6px; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; background: #e5a00d; color: #1f1f1f; text-decoration: none;
+    font-size: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.4); opacity: 0; transition: opacity .12s, transform .12s;
+  }
+  .film:hover .play, .film:focus-within .play, .play:focus-visible { opacity: 1; }
+  .play:hover { transform: scale(1.08); }
+  @media (hover: none) { .play { opacity: 1; } }
+  .btn-play {
+    display: inline-flex; align-items: center; gap: 6px; background: #e5a00d; color: #1f1f1f; font-weight: 650;
+    padding: 8px 14px; border-radius: 8px; text-decoration: none; margin: 6px 10px 0 0;
+  }
+  .btn-play:hover { filter: brightness(1.06); }
+  a.play-cell { text-decoration: none; font-weight: 650; color: #b37a00; white-space: nowrap; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: var(--text-primary);
+    color: var(--surface-1); padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .strip .film .t { font-size: 12.5px; }
+
+  /* ---------- tables ---------- */
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th { font-weight: 600; color: var(--text-secondary); font-size: 12px; white-space: nowrap; position: sticky; top: 0; background: var(--surface-1); }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--text-primary); }
+  th .arrow { font-size: 10px; margin-left: 3px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr:hover { background: var(--surface-2); }
+  td.path { color: var(--text-secondary); font-size: 12px; word-break: break-all; min-width: 240px; }
+  .row-link { cursor: pointer; }
+
+  .missing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--poster), 1fr)); gap: calc(var(--gap) + 6px) var(--gap); }
+  h2.section { font-size: 17px; margin: 8px 0 4px; }
+  p.section-sub { color: var(--text-secondary); margin: 0 0 16px; font-size: 13px; }
+  .empty { color: var(--text-secondary); padding: 32px; text-align: center; }
+  .callout {
+    padding: 12px 14px; border-radius: 8px; background: var(--surface-2); color: var(--text-secondary);
+    font-size: 13px; margin-bottom: 16px;
+  }
+  .callout code { background: var(--surface-1); padding: 1px 5px; border-radius: 4px; color: var(--text-primary); }
+
+  /* ---------- drawer ---------- */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--surface-1);
+    border-left: 1px solid var(--border); z-index: 21; overflow-y: auto; padding: 24px;
+    box-shadow: -8px 0 30px rgba(0,0,0,.15);
+  }
+  .drawer .close { position: absolute; top: 14px; right: 14px; background: var(--surface-2); border: 0; border-radius: 8px; width: 34px; height: 34px; cursor: pointer; font-size: 18px; color: var(--text-primary); }
+  .drawer .top { display: grid; grid-template-columns: 130px 1fr; gap: 18px; margin-bottom: 18px; }
+  .drawer h2 { margin: 0 0 4px; font-size: 20px; padding-right: 40px; }
+  .drawer .ov { color: var(--text-secondary); font-size: 13px; }
+  .drawer dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+  .drawer dt { color: var(--text-secondary); }
+  .drawer dd { margin: 0; word-break: break-word; }
+  .reasons { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--warning-soft); color: var(--warning-ink); font-size: 13px; }
+  .reasons ul { margin: 4px 0 0; padding-left: 18px; }
+
+  /* ---------- tooltip ---------- */
+  #tip {
+    position: fixed; pointer-events: none; z-index: 40; background: var(--text-primary); color: var(--surface-1);
+    font-size: 12px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .08s;
+  }
+  footer { margin-top: 48px; color: var(--text-secondary); font-size: 12px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 0 14px 48px; }
+    header .meta { text-align: left; margin-left: 0; }
+    :root { --poster: calc(104px * var(--scale)); }
+    .drawer .top { grid-template-columns: 96px 1fr; }
+    .toolbar input[type=search] { min-width: 0; flex: 1 1 100%; }
+  }
+  @media (forced-colors: active) {
+    .hbar .fill, .meter > span { background: CanvasText; }
+  }
+  .seasons td .meter { min-width: 90px; margin-top: 6px; }
+  .seasons td.miss { color: var(--warning-ink); }
+  .ep-list td.ep { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .show-miss { padding: 16px 18px; display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: start; }
+  .show-miss .poster { width: 64px; }
+  .show-miss h3 { margin: 0 0 2px; font-size: 15px; }
+  .show-miss .sub { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 8px; }
+  .show-miss ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; display: grid; gap: 3px; }
+  .show-miss li b { font-variant-numeric: tabular-nums; }
+  .show-miss li .whole { color: var(--text-secondary); }
+  .miss-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--gap); }
+  .more-rows { color: var(--text-secondary); font-size: 12.5px; padding: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>TV Library <span id="demoBadge" class="badge-demo" hidden>Demo data</span></h1>
+    </div>
+    <div class="meta"><span id="generated"></span>
+      <span class="head-controls">
+        <span class="seg" id="sizeCtl" role="group" aria-label="Poster size">
+          <button data-v="s" aria-pressed="false" title="Small posters: fit the most on screen">S</button>
+          <button data-v="m" aria-pressed="true" title="Medium posters">M</button>
+          <button data-v="l" aria-pressed="false" title="Large posters">L</button>
+          <button data-v="xl" aria-pressed="false" title="Extra-large posters">XL</button></span>
+        <button class="theme-btn" id="themeBtn" type="button">Theme</button></span></div>
+  </header>
+
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+
+  <section id="tab-overview"></section>
+  <section id="tab-shows" hidden></section>
+  <section id="tab-missing" hidden></section>
+  <section id="tab-library" hidden></section>
+  <section id="tab-upgrades" hidden></section>
+  <section id="tab-unmatched" hidden></section>
+
+  <footer>
+    <span>Generated by TV Checker.</span>
+    <span>Show data and posters from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+  </footer>
+</div>
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status"></div>
+<div id="drawerRoot"></div>
+
+<script id="report" type="application/json">__REPORT_JSON__</script>
+<script>
+(() => {
+  "use strict";
+  const R = JSON.parse(document.getElementById("report").textContent);
+  const S = R.stats;
+  const TMDB = (id, season) => `https://www.themoviedb.org/tv/${id}${season != null ? "/season/" + season : ""}`;
+  const RUNNING = ["Returning Series", "In Production", "Planned", "Pilot"];
+
+  // ---------------------------------------------------------------- helpers
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = n => n == null ? "—" : Number(n).toLocaleString();
+  const $ = sel => document.querySelector(sel);
+  const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+  const sxx = n => "S" + String(n).padStart(2, "0");
+  const exx = n => "E" + String(n).padStart(2, "0");
+
+  function hashHue(str) {
+    let h = 0;
+    for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h % 360;
+  }
+  function placeholder(title, year) {
+    const h = hashHue(title);
+    const bg = `linear-gradient(160deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 50% 22%))`;
+    return `<div class="ph" style="background:${bg}"><span class="pt">${esc(title)}</span>${year ? `<small>${esc(year)}</small>` : ""}</div>`;
+  }
+  function poster(item, cls = "", tag = "", playUrl = null) {
+    const title = item.name || item.title;
+    const img = item.poster ? `<img loading="lazy" alt="" src="${esc(item.poster)}" onerror="this.remove()">` : "";
+    // Placeholder sits underneath; a loaded poster covers it.
+    return `<div class="poster ${cls}">${placeholder(title, item.year)}${img}${tag}${playUrl ? playBtn(playUrl, title) : ""}</div>`;
+  }
+  const playBtn = (url, title) =>
+    `<a class="play" href="${esc(url)}" target="_blank" rel="noopener" data-plex aria-label="Play ${esc(title)} in Plex" title="Play in Plex">▶</a>`;
+  const playCell = m => m.plex_url ? `<a class="play-cell" href="${esc(m.plex_url)}" target="_blank" rel="noopener" data-plex>▶ Play</a>` : "";
+  function chips(m) {
+    const out = [];
+    if (m.resolution === "2160p") out.push(`<span class="chip hi">4K</span>`);
+    else if (m.resolution && m.resolution !== "Unknown") out.push(`<span class="chip">${esc(m.resolution)}</span>`);
+    if (m.hdr && m.hdr.includes("DV")) out.push(`<span class="chip hi">DV</span>`);
+    else if (m.hdr && !["SDR", "Unknown"].includes(m.hdr)) out.push(`<span class="chip hi">${esc(m.hdr.split(" + ")[0])}</span>`);
+    if (m.audio_codec && /Atmos|DTS:X/.test(m.audio_codec)) out.push(`<span class="chip hi">${m.audio_codec.includes("DTS:X") ? "DTS:X" : "Atmos"}</span>`);
+    if (m.upgrade_reasons && m.upgrade_reasons.length) out.push(`<span class="chip warn" title="${esc(m.upgrade_reasons.join("; "))}">Upgrade</span>`);
+    if (m.duplicate) out.push(`<span class="chip warn">Dupe</span>`);
+    return `<div class="chips">${out.join("")}</div>`;
+  }
+  const meter = (owned, total, tip) =>
+    `<div class="meter${total && owned >= total ? " done" : ""}" data-tip="${esc(tip)}"><span style="width:${total ? Math.min(100, 100 * owned / total) : 0}%"></span></div>`;
+  const nextLabel = s => s.next_episode ? `${sxx(s.next_episode.season)}${exx(s.next_episode.episode)} ${s.next_episode.air_date || "TBA"}` : "";
+
+  // tooltip for chart marks
+  const tip = $("#tip");
+  document.addEventListener("mousemove", e => {
+    const t = e.target.closest("[data-tip]");
+    if (!t) { tip.style.opacity = 0; return; }
+    tip.textContent = t.dataset.tip;
+    tip.style.opacity = 1;
+    tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = (e.clientY + 14) + "px";
+  });
+
+  // theme toggle
+  const setTheme = t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+  $("#themeBtn").addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+    setTheme(dark ? "light" : "dark");
+  });
+
+  // poster size (remembered between visits)
+  const sizeCtl = $("#sizeCtl");
+  function setSize(v) {
+    if (v === "m") delete document.documentElement.dataset.size; else document.documentElement.dataset.size = v;
+    sizeCtl.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+    try { localStorage.setItem("tc-size", v); } catch (e) { /* storage blocked: fine */ }
+  }
+  sizeCtl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) setSize(b.dataset.v); });
+  try { const saved = localStorage.getItem("tc-size"); if (saved) setSize(saved); } catch (e) { /* ignore */ }
+
+  const toast = msg => {
+    const t = $("#toast"); t.textContent = msg; t.style.opacity = 1;
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.style.opacity = 0; }, 3500);
+  };
+  // In the demo the Plex links point at a made-up server, so explain instead of opening them.
+  document.addEventListener("click", e => {
+    if (R.demo && e.target.closest("[data-plex]")) {
+      e.preventDefault();
+      toast("Demo: in your real dashboard this opens the episode in Plex, one click from playing.");
+    }
+  }, true);
+
+  // ---------------------------------------------------------------- data + upgrade threshold
+  $("#generated").textContent = `Updated ${R.generated_at}`;
+  if (R.demo) $("#demoBadge").hidden = false;
+
+  const byPath = new Map(R.library.map(m => [m.path, m]));
+  const showById = new Map(R.shows.map(s => [s.id, s]));
+  const filesByShow = new Map();
+  for (const m of R.library) if (m.show_id) (filesByShow.get(m.show_id) || filesByShow.set(m.show_id, []).get(m.show_id)).push(m);
+  const unmatched = R.library.filter(m => !m.matched);
+
+  // Upgrade threshold: the slider scales every file's bitrate floor (100% = the defaults in report.py,
+  // 0% = bitrate ignored). The stereo flag is off by default: on TV speakers stereo is no loss.
+  // Other reasons (SD, old codec, unreadable) are kept as they are.
+  let threshold = 100, flagStereo = false;
+  try {
+    const t = localStorage.getItem("tc-threshold"); if (t !== null && +t >= 0 && +t <= 200) threshold = +t;
+    flagStereo = localStorage.getItem("tc-stereo") === "1";
+  } catch (e) { /* ignore */ }
+  const fixedReasons = new Map(R.library.map(m => [m, m.upgrade_reasons.filter(r => !r.startsWith("Low bitrate"))]));
+  let upgrades = [];
+  function applyThreshold() {
+    for (const m of R.library) {
+      const reasons = fixedReasons.get(m).filter(r => flagStereo || r !== "Stereo audio only");
+      const rate = m.video_bitrate_kbps || m.overall_bitrate_kbps;
+      const floor = Math.round((m.bitrate_floor || 0) * threshold / 100);
+      if (floor && rate && rate < floor)
+        reasons.splice(reasons[0] && reasons[0].startsWith("Only") ? 1 : 0, 0, `Low bitrate for ${m.resolution} (${fmt(rate)} kbps < ${fmt(floor)})`);
+      m.upgrade_reasons = reasons;
+    }
+    for (const s of R.shows) s.needs_upgrade = (filesByShow.get(s.id) || []).filter(m => m.upgrade_reasons.length).length;
+    upgrades = R.library.filter(m => m.upgrade_reasons.length);
+    S.upgrades = upgrades.length;
+  }
+  applyThreshold();
+
+  // ---------------------------------------------------------------- tabs
+  const checked = R.shows.filter(s => !s.numbering_mismatch);   // shows whose numbering fits TMDB
+  const mismatched = R.shows.filter(s => s.numbering_mismatch);
+  const withGaps = checked.filter(s => s.gaps);   // the Missing tab lists these by default
+  const TABS = [
+    ["overview", "Overview", null],
+    ["shows", "Shows", R.shows.length],
+    ["missing", "Missing", withGaps.length],
+    ["library", "Episodes", R.library.length],
+    ["upgrades", "Upgrades", upgrades.length],
+    ["unmatched", "Unmatched", unmatched.length],
+  ];
+  const tabsEl = $("#tabs");
+  tabsEl.innerHTML = TABS.map(([id, label, n]) =>
+    `<button role="tab" data-tab="${id}" aria-selected="false">${label}${n != null ? `<span class="count">${n}</span>` : ""}</button>`).join("");
+  function show(id) {
+    if (!TABS.some(t => t[0] === id)) id = "overview";
+    for (const [t] of TABS) {
+      $(`#tab-${t}`).hidden = t !== id;
+      tabsEl.querySelector(`[data-tab="${t}"]`).setAttribute("aria-selected", t === id);
+    }
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+  }
+  tabsEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.tab); });
+  document.addEventListener("click", e => { const g = e.target.closest("[data-goto]"); if (g) show(g.dataset.goto); });
+
+  // ---------------------------------------------------------------- overview
+  function hbar(items, total) {
+    const max = Math.max(1, ...items.map(i => i.count));
+    return `<div class="hbar">${items.map(i => {
+      const pct = total ? Math.round(100 * i.count / total) : 0;
+      return `<div class="lbl" title="${esc(i.label)}">${esc(i.label)}</div>
+        <div class="track" data-tip="${esc(i.label)}: ${plural(i.count, "file")} (${pct}%)">
+          <div class="fill" style="width:${(100 * i.count / max).toFixed(1)}%"></div></div>
+        <div class="val">${fmt(i.count)}</div>`;
+    }).join("")}</div>`;
+  }
+  function topN(items, n) {
+    if (items.length <= n) return items;
+    const rest = items.slice(n - 1).reduce((a, i) => a + i.count, 0);
+    return [...items.slice(0, n - 1), { label: "Other", count: rest }];
+  }
+  function renderOverview() {
+    const nearly = checked.filter(s => s.gaps).slice().sort((a, b) => a.gaps - b.gaps || a.name.localeCompare(b.name)).slice(0, 12);
+    const soon = R.shows.filter(s => s.next_episode && s.next_episode.air_date)
+      .sort((a, b) => a.next_episode.air_date.localeCompare(b.next_episode.air_date)).slice(0, 12);
+    const kpi = (label, value, sub, go) =>
+      `<div class="card kpi${go ? " link" : ""}"${go ? ` data-goto="${go}" role="button" tabindex="0"` : ""}>
+        <div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    $("#tab-overview").innerHTML = `
+      <div class="kpis">
+        ${kpi("Shows", fmt(S.shows), `${fmt(S.complete_shows)} complete · ${fmt(S.running)} still running`, "shows")}
+        ${kpi("Episodes", fmt(S.episodes), `${plural(S.files, "file")} · ${fmt(S.total_hours)} hours`, "library")}
+        ${kpi("Storage", `${S.total_tb} TB`, `${plural(S.duplicates, "duplicate file")}`, null)}
+        ${kpi("Missing episodes", fmt(S.gaps), `in seasons you have · ${plural(S.missing_seasons, "season")} not owned`, "missing")}
+        ${kpi("Upcoming", fmt(S.upcoming), "announced episodes not aired yet", null)}
+        ${kpi("Upgrade candidates", fmt(S.upgrades), `${plural(S.unmatched, "unmatched file")}`, "upgrades")}
+      </div>
+      <div class="grid-3">
+        <div class="card panel"><h2>Files by resolution</h2><p class="caption">Classified by frame width</p>
+          ${hbar(R.breakdowns.resolution, S.files)}</div>
+        <div class="card panel"><h2>Files by video codec</h2><p class="caption">H.265 and AV1 need about half the bitrate of H.264</p>
+          ${hbar(topN(R.breakdowns.video_codec, 6), S.files)}</div>
+        <div class="card panel"><h2>Files by best audio track</h2><p class="caption">Highest-quality track in each file</p>
+          ${hbar(topN(R.breakdowns.audio, 7), S.files)}</div>
+      </div>
+      <div class="grid-2">
+      <div class="card panel">
+        <h2>Closest to complete</h2><p class="caption">Shows with the fewest episodes missing from seasons you already have</p>
+        ${nearly.length ? `<div class="table-wrap"><table><thead><tr><th>Show</th><th class="num">Owned</th><th style="width:30%">Progress</th><th>Missing</th></tr></thead><tbody>
+          ${nearly.map(s => `<tr class="row-link" data-show="${s.id}"><td>${esc(s.name)}</td><td class="num">${s.owned} of ${s.aired}</td>
+            <td>${meter(s.owned, s.aired, `${s.owned} of ${s.aired} aired episodes owned`)}</td>
+            <td>${s.seasons.filter(x => x.started && x.missing.length).map(x => `${sxx(x.season)}: ${esc(x.missing_text)}`).join("; ")}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="empty">No gaps: every season you have started is complete.</div>`}
+      </div>
+      <div class="card panel">
+        <h2>Coming up</h2><p class="caption">Next announced episode of the shows you have</p>
+        ${soon.length ? `<div class="table-wrap"><table><thead><tr><th>Show</th><th>Episode</th><th>Airs</th></tr></thead><tbody>
+          ${soon.map(s => `<tr class="row-link" data-show="${s.id}"><td>${esc(s.name)}</td><td>${sxx(s.next_episode.season)}${exx(s.next_episode.episode)} ${esc(s.next_episode.name || "")}</td>
+            <td>${esc(s.next_episode.air_date)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="empty">No announced episodes for your shows.</div>`}
+      </div>
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------- shows
+  const showState = { q: "", filter: "all" };
+  function showCard(s) {
+    const tags = s.numbering_mismatch ? `<span class="tag check">? Numbering</span>`
+      : s.complete ? `<span class="tag owned">✓ Complete</span>`
+      : s.gaps ? `<span class="tag check">${s.gaps} missing</span>` : "";
+    const sub = `${s.owned} of ${s.aired} episodes` + (s.status && RUNNING.includes(s.status) ? " · running" : "");
+    return `<div class="film" data-show="${s.id}" role="button" tabindex="0" title="${esc(s.name)}: click for seasons and episodes">
+      ${poster(s, "", tags, s.plex_url)}<div class="t">${esc(s.name)}</div><div class="y">${esc(s.year || "")} · ${esc(sub)}</div>
+      ${meter(s.owned, s.aired, `${s.owned} of ${s.aired} aired episodes owned`)}
+      ${s.needs_upgrade ? `<div class="chips"><span class="chip warn">${s.needs_upgrade} to upgrade</span></div>` : ""}</div>`;
+  }
+  function renderShows() {
+    const el = $("#tab-shows");
+    if (!el.dataset.ready) {
+      el.innerHTML = `<div class="toolbar">
+          <input type="search" id="showQ" placeholder="Search shows" aria-label="Search shows">
+          <div class="seg" id="showFilter">
+            <button data-v="all" aria-pressed="true">All</button>
+            <button data-v="gaps" aria-pressed="false">Missing episodes</button>
+            <button data-v="complete" aria-pressed="false">Complete</button>
+            <button data-v="running" aria-pressed="false">Still running</button>
+            <button data-v="upgrade" aria-pressed="false">Needs upgrade</button>
+            <button data-v="mismatch" aria-pressed="false">Check numbering</button></div>
+          <span class="spacer"></span><span class="result-count" id="showCount"></span></div>
+        <div id="showList"></div>`;
+      el.dataset.ready = 1;
+      $("#showQ").addEventListener("input", e => { showState.q = e.target.value.toLowerCase(); renderShows(); });
+      $("#showFilter").addEventListener("click", e => {
+        const b = e.target.closest("button"); if (!b) return;
+        showState.filter = b.dataset.v;
+        $("#showFilter").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+        renderShows();
+      });
+    }
+    const keep = s => ({
+      all: true, gaps: s.gaps > 0 && !s.numbering_mismatch, complete: s.complete, running: RUNNING.includes(s.status),
+      upgrade: s.needs_upgrade > 0, mismatch: s.numbering_mismatch,
+    })[showState.filter];
+    const list = R.shows.filter(s => keep(s) && (!showState.q || s.name.toLowerCase().includes(showState.q)));
+    $("#showCount").textContent = plural(list.length, "show");
+    $("#showList").innerHTML = list.length ? `<div class="lib-grid">${list.map(showCard).join("")}</div>`
+      : `<div class="empty card">No shows match.</div>`;
+  }
+
+  // ---------------------------------------------------------------- missing
+  let includeWhole = false;
+  try { includeWhole = localStorage.getItem("tc-whole") === "1"; } catch (e) { /* ignore */ }
+  function renderMissing() {
+    const el = $("#tab-missing");
+    const list = checked.filter(s => s.gaps || (includeWhole && s.missing_seasons.length))
+      .sort((a, b) => a.gaps - b.gaps || a.name.localeCompare(b.name));
+    const card = s => {
+      const lines = s.seasons.filter(x => x.missing.length && (x.started || includeWhole)).map(x => x.started
+        ? `<li><b>${sxx(x.season)}</b> missing ${esc(x.missing_text)} <span class="whole">(${x.owned} of ${x.aired} owned)</span></li>`
+        : `<li><b>${sxx(x.season)}</b> <span class="whole">not owned (${plural(x.aired, "episode")})</span></li>`);
+      return `<div class="card show-miss row-link" data-show="${s.id}">${poster(s)}<div>
+        <h3>${esc(s.name)}</h3><div class="sub">${esc(s.year || "")}${s.status ? " · " + esc(s.status) : ""} · ${s.owned} of ${s.aired} aired episodes owned</div>
+        <ul>${lines.join("")}</ul></div></div>`;
+    };
+    el.innerHTML = `
+      <h2 class="section">Missing episodes</h2>
+      <p class="section-sub">Aired episodes you don't have, by show. Gaps in seasons you've started come first; specials (season 0) are never counted. Click a show for its full episode list.</p>
+      <div class="toolbar"><label class="stereo" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:13px">
+        <input type="checkbox" id="includeWhole"${includeWhole ? " checked" : ""}> Also list seasons I don't own at all (${plural(S.missing_seasons, "season")}, ${plural(S.missing_season_episodes, "episode")})</label></div>
+      ${mismatched.length ? `<div class="callout"><b>Not checked: ${plural(mismatched.length, "show")} whose episode numbers don't match TMDB</b>, so their missing episodes can't be worked out:
+        ${mismatched.map(s => `<a href="#" data-show="${s.id}">${esc(s.name)}</a> (${s.unplaced} of ${s.files} files fit no episode)`).join(", ")}.
+        That's usually a wrong show (fix it in <code>overrides.csv</code> or in Plex with Fix Match) or a different numbering, such as a channel's own series numbers or episodes numbered by year.</div>` : ""}
+      ${list.length ? `<div class="miss-list">${list.map(card).join("")}</div>` : `<div class="empty card">Nothing missing from the seasons you have.</div>`}`;
+    $("#includeWhole").addEventListener("change", e => {
+      includeWhole = e.target.checked;
+      try { localStorage.setItem("tc-whole", includeWhole ? "1" : "0"); } catch (err) { /* ignore */ }
+      renderMissing();
+    });
+  }
+
+  // ---------------------------------------------------------------- episodes (library)
+  const MAX_ROWS = 600;   // a full table of thousands of rows is slow to redraw; search narrows it
+  const lib = { q: "", res: "", show: "", sort: "title", dir: 1 };
+  const COLS = [
+    ["title", "Show"], ["ep_label", "Episode"], ["episode_title", "Title"], ["resolution", "Res"], ["video_codec", "Codec"],
+    ["video_bitrate_kbps", "Video kbps", "num"], ["audio_codec", "Audio"], ["audio_channels", "Ch"], ["size_gb", "GB", "num"],
+  ];
+  const RES_RANK = { "2160p": 4, "1080p": 3, "720p": 2, "SD": 1, "Unknown": 0 };
+  function sortVal(m, key) {
+    if (key === "resolution") return RES_RANK[m.resolution] ?? 0;
+    if (key === "title") return m.title.toLowerCase() + "\u0000" + String(m.season ?? 9999).padStart(4, "0") + String(m.episodes[0] ?? 0).padStart(5, "0");
+    const v = m[key];
+    return typeof v === "string" ? v.toLowerCase() : v ?? -Infinity;
+  }
+  function renderLibrary() {
+    const el = $("#tab-library");
+    if (!el.dataset.ready) {
+      const opts = (vals, label) => `<option value="">${label}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join("");
+      el.innerHTML = `<div class="toolbar">
+          <input type="search" id="libQ" placeholder="Search show, episode or file" aria-label="Search episodes">
+          <select id="libRes" aria-label="Resolution">${opts(["2160p", "1080p", "720p", "SD"].filter(r => R.library.some(m => m.resolution === r)), "Any resolution")}</select>
+          <select id="libShow" aria-label="Show"><option value="">Any show</option>${R.shows.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
+          <span class="spacer"></span><span class="result-count" id="libCount"></span></div><div id="libBody"></div>`;
+      el.dataset.ready = 1;
+      const bind = (id, key, ev = "change") => $(id).addEventListener(ev, e => {
+        lib[key] = key === "q" ? e.target.value.toLowerCase() : e.target.value;
+        renderLibrary();
+      });
+      bind("#libQ", "q", "input"); bind("#libRes", "res"); bind("#libShow", "show");
+    }
+    let rows = R.library.filter(m =>
+      (!lib.q || [m.title, m.ep_label, m.episode_title, m.file_name].join(" ").toLowerCase().includes(lib.q)) &&
+      (!lib.res || m.resolution === lib.res) && (!lib.show || String(m.show_id) === lib.show));
+    rows = rows.slice().sort((a, b) => {
+      const x = sortVal(a, lib.sort), y = sortVal(b, lib.sort);
+      return (x > y ? 1 : x < y ? -1 : 0) * lib.dir;
+    });
+    $("#libCount").textContent = `${fmt(rows.length)} of ${plural(R.library.length, "file")}`;
+    const body = $("#libBody");
+    if (!rows.length) { body.innerHTML = `<div class="empty card">No episodes match these filters.</div>`; return; }
+    body.innerHTML = `<div class="card table-wrap"><table><thead><tr>${COLS.map(([k, l, c]) =>
+        `<th class="sortable ${c || ""}" data-k="${k}">${l}${lib.sort === k ? `<span class="arrow">${lib.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("")}<th></th>${S.plex ? "<th>Plex</th>" : ""}</tr></thead>
+      <tbody>${rows.slice(0, MAX_ROWS).map(m => `<tr class="row-link" data-path="${esc(m.path)}">${COLS.map(([k, , c]) =>
+        `<td class="${c || ""}">${esc(k === "video_bitrate_kbps" ? fmt(m[k]) : m[k] ?? "")}</td>`).join("")}<td>${chips({ upgrade_reasons: m.upgrade_reasons, duplicate: m.duplicate })}</td>${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}</tbody></table>
+      ${rows.length > MAX_ROWS ? `<div class="more-rows">Showing the first ${fmt(MAX_ROWS)} of ${fmt(rows.length)}. Search or pick a show to narrow it down.</div>` : ""}</div>`;
+    body.querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => {
+      const k = th.dataset.k;
+      lib.dir = lib.sort === k ? -lib.dir : (["title", "ep_label", "episode_title"].includes(k) ? 1 : -1);
+      lib.sort = k; renderLibrary();
+    }));
+  }
+
+  // ---------------------------------------------------------------- upgrades + unmatched
+  function thresholdLabel() {
+    const at = kbps => fmt(Math.round(kbps * threshold / 100));
+    return threshold === 0 ? "Off: bitrate is ignored"
+      : `${threshold}% of default: 1080p H.264 below ${at(6000)} kbps, 1080p HEVC below ${at(3000)}, 4K HEVC below ${at(7500)}`;
+  }
+  function renderUpgradeControls() {
+    $("#tab-upgrades").innerHTML = `
+      <h2 class="section">Upgrade candidates</h2>
+      <p class="section-sub">Episodes below 1080p, with a low bitrate for their resolution, an old codec, stereo-only audio on an HD file (if ticked below), or a file that can't be read.${S.plex ? " Use ▶ Play to check a file in Plex before replacing it." : ""}</p>
+      <div class="toolbar threshold"><label for="threshold">Bitrate threshold</label>
+        <input type="range" id="threshold" min="0" max="200" step="5" value="${threshold}" aria-describedby="thresholdText">
+        <span id="thresholdText" aria-live="polite">${esc(thresholdLabel())}</span>
+        <label class="stereo"><input type="checkbox" id="flagStereo"${flagStereo ? " checked" : ""}> Flag stereo-only audio</label></div>
+      <div id="upgradeList"></div>`;
+    let pending = 0;
+    const rerate = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {   // one redraw per frame while the slider is dragged
+        applyThreshold();
+        tabsEl.querySelector('[data-tab="upgrades"] .count').textContent = upgrades.length;
+        renderOverview(); renderShows(); renderLibrary(); renderUpgrades();
+      });
+    };
+    $("#threshold").addEventListener("input", e => {
+      threshold = +e.target.value;
+      $("#thresholdText").textContent = thresholdLabel();
+      try { localStorage.setItem("tc-threshold", threshold); } catch (err) { /* storage blocked: fine */ }
+      rerate();
+    });
+    $("#flagStereo").addEventListener("change", e => {
+      flagStereo = e.target.checked;
+      try { localStorage.setItem("tc-stereo", flagStereo ? "1" : "0"); } catch (err) { /* storage blocked: fine */ }
+      rerate();
+    });
+  }
+  function renderUpgrades() {
+    const perShow = new Map();
+    for (const m of upgrades) perShow.set(m.title, (perShow.get(m.title) || 0) + 1);
+    $("#upgradeList").innerHTML = upgrades.length ? `
+      <p class="section-sub">${plural(upgrades.length, "episode")} in ${plural(perShow.size, "show")}.</p>
+      <div class="card table-wrap"><table><thead><tr><th>Show</th><th>Episode</th><th>Res</th><th>Codec</th><th class="num">Video kbps</th><th>Audio</th><th>Why</th>${S.plex ? "<th>Plex</th>" : ""}</tr></thead><tbody>
+        ${upgrades.map(m => `<tr class="row-link" data-path="${esc(m.path)}"><td>${esc(m.title)}</td><td>${esc(m.ep_label)}</td><td>${esc(m.resolution)}</td>
+          <td>${esc(m.video_codec || "")}</td><td class="num">${fmt(m.video_bitrate_kbps || m.overall_bitrate_kbps)}</td>
+          <td>${esc([m.audio_codec, m.audio_channels].filter(Boolean).join(" "))}</td><td>${esc(m.upgrade_reasons.join("; "))}</td>${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty card">No upgrade candidates. Everything meets the quality thresholds.</div>`;
+  }
+  function renderUnmatched() {
+    $("#tab-unmatched").innerHTML = `
+      <h2 class="section">Files not matched to a show</h2>
+      <p class="section-sub">These files couldn't be identified, so they can't be counted towards a show.</p>
+      <div class="callout">To fix one, find the show on themoviedb.org, then add a line to <code>overrides.csv</code> with part of the file or folder name and the number from the show's URL, e.g. <code>got.s01.complete,1399</code>. Use <code>ignore</code> instead of a number to hide a file.</div>
+      ${unmatched.length ? `<div class="card table-wrap"><table><thead><tr><th>Guessed show</th><th>Episode</th><th>File</th></tr></thead><tbody>
+        ${unmatched.map(m => `<tr class="row-link" data-path="${esc(m.path)}"><td>${esc(m.title)}</td><td>${esc(m.ep_label)}</td><td class="path">${esc(m.path)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty card">Every file was matched.</div>`}`;
+  }
+
+  // ---------------------------------------------------------------- drawers: show and episode file
+  const row = (k, v) => v == null || v === "" || (Array.isArray(v) && !v.length) ? "" : `<dt>${k}</dt><dd>${Array.isArray(v) ? v.map(esc).join("<br>") : esc(v)}</dd>`;
+  function openDrawer(html, label) {
+    $("#drawerRoot").innerHTML = `<div class="scrim" data-close></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(label)}"><button class="close" data-close aria-label="Close">×</button>${html}</aside>`;
+    $("#drawerRoot .close").focus();
+  }
+  function openShow(s) {
+    const files = (filesByShow.get(s.id) || []);
+    openDrawer(`<div class="top">${poster(s)}<div>
+        <h2>${esc(s.name)}</h2>
+        <div class="y" style="color:var(--text-secondary)">${[s.year, s.status, s.rating && "★ " + Number(s.rating).toFixed(1)].filter(Boolean).map(esc).join(" · ")}</div>
+        <p class="ov">${esc(s.overview || "")}</p>
+        ${s.plex_url ? `<a class="btn-play" href="${esc(s.plex_url)}" target="_blank" rel="noopener" data-plex>▶ Open in Plex</a>` : ""}
+        <a href="${TMDB(s.id)}" target="_blank" rel="noopener">Open on TMDB ↗</a>
+      </div></div>
+      ${s.numbering_mismatch ? `<div class="reasons"><b>Episode numbers don't match TMDB</b><ul><li>${s.unplaced} of ${s.files} files fit no episode of this TMDB show, so the missing list below can't be trusted. Check the match on TMDB; fix it in <code>overrides.csv</code> or with Plex's Fix Match.</li></ul></div>` : ""}
+      <p style="font-size:13px"><b>${s.owned} of ${s.aired}</b> aired episodes owned${s.upcoming ? ` · ${plural(s.upcoming, "upcoming episode")}, next ${esc(nextLabel(s))}` : ""}${s.specials_owned ? ` · ${plural(s.specials_owned, "special")}` : ""}${s.unplaced ? ` · ${plural(s.unplaced, "file")} not placed in an episode` : ""}</p>
+      <div class="table-wrap"><table class="seasons"><thead><tr><th>Season</th><th class="num">Owned</th><th>Missing</th><th>Upcoming</th></tr></thead><tbody>
+        ${s.seasons.map(x => `<tr><td><a href="${TMDB(s.id, x.season)}" target="_blank" rel="noopener">Season ${x.season}</a></td>
+          <td class="num">${x.owned} of ${x.aired}${meter(x.owned, x.aired, `${x.owned} of ${x.aired} aired episodes owned`)}</td>
+          <td class="miss">${x.started ? esc(x.missing_text) : x.aired ? "not owned" : ""}</td>
+          <td>${x.upcoming.length ? `${plural(x.upcoming.length, "episode")}${x.upcoming[0].air_date ? ", from " + esc(x.upcoming[0].air_date) : ""}` : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h2 class="section" style="margin-top:20px">Your files</h2>
+      <div class="table-wrap"><table class="ep-list"><thead><tr><th>Episode</th><th>Title</th><th>Quality</th>${S.plex ? "<th></th>" : ""}</tr></thead><tbody>
+        ${files.map(m => `<tr class="row-link" data-path="${esc(m.path)}"><td class="ep">${esc(m.ep_label || "?")}</td><td>${esc(m.episode_title || m.file_name)}</td><td>${chips(m)}</td>${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}
+      </tbody></table></div>`, s.name);
+  }
+  function openFile(m) {
+    const s = showById.get(m.show_id);
+    openDrawer(`<div class="top">${poster(s || m)}<div>
+        <h2>${esc(m.title)} ${esc(m.ep_label)}</h2>
+        <div class="y" style="color:var(--text-secondary)">${[m.episode_title, m.air_date && "aired " + m.air_date].filter(Boolean).map(esc).join(" · ")}</div>
+        ${chips(m)}
+        ${m.plex_url ? `<a class="btn-play" href="${esc(m.plex_url)}" target="_blank" rel="noopener" data-plex>▶ Play in Plex</a>` : ""}
+        ${s ? `<a href="#" data-show="${s.id}">All episodes of ${esc(s.name)}</a>` : ""}
+      </div></div>
+      ${m.upgrade_reasons.length ? `<div class="reasons"><b>Upgrade candidate</b><ul>${m.upgrade_reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>` : ""}
+      <dl>
+        ${row("Resolution", m.width ? `${m.resolution} (${m.width}×${m.height})` : m.resolution)}
+        ${row("Video codec", m.video_codec)}
+        ${row("Video bitrate", m.video_bitrate_kbps && fmt(m.video_bitrate_kbps) + " kbps")}
+        ${row("Overall bitrate", m.overall_bitrate_kbps && fmt(m.overall_bitrate_kbps) + " kbps")}
+        ${row("HDR", m.hdr)}
+        ${row("Bit depth", m.color_depth && m.color_depth + "-bit")}
+        ${row("Duration", m.duration_min && m.duration_min + " min")}
+        ${row("Best audio", [m.audio_codec, m.audio_channels].filter(Boolean).join(" "))}
+        ${row("Audio tracks", m.audio_tracks)}
+        ${row("Subtitles", (m.subtitles || []).join(", "))}
+        ${row("Size", m.size_gb + " GB")}
+        ${row("File", m.path)}
+        ${row("Error", m.error)}
+      </dl>`, `${m.title} ${m.ep_label}`);
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-close]")) { $("#drawerRoot").innerHTML = ""; return; }
+    const sh = e.target.closest("[data-show]");
+    if (sh && !e.target.closest("[data-plex]")) { e.preventDefault(); const s = showById.get(+sh.dataset.show); if (s) openShow(s); return; }
+    if (e.target.closest("a")) return;
+    const t = e.target.closest("[data-path]");
+    if (t && byPath.has(t.dataset.path)) openFile(byPath.get(t.dataset.path));
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") $("#drawerRoot").innerHTML = "";
+    if (e.key === "Enter" && e.target.matches("[data-goto]")) show(e.target.dataset.goto);
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("div[data-show]")) {
+      e.preventDefault(); const s = showById.get(+e.target.dataset.show); if (s) openShow(s);
+    }
+  });
+
+  renderOverview(); renderShows(); renderMissing(); renderLibrary(); renderUpgradeControls(); renderUpgrades(); renderUnmatched();
+  window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+  show(location.hash.slice(1) || "overview");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+pymediainfo>=6.0
+xlsxwriter>=3.0
+guessit>=3.7    # optional but strongly recommended: much better title/year parsing
+pytest>=7.0     # only for running the tests
+openpyxl>=3.0   # only for running the tests

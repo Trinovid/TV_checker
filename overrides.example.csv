@@ -1,0 +1,7 @@
+match,tmdb_id
+# Copy this file to overrides.csv and add a line for any file that was matched to the wrong show or not at all.
+# match:   any part of the file or folder name (case-insensitive)
+# tmdb_id: the number in the show's themoviedb.org URL (themoviedb.org/tv/NUMBER), or "ignore" to hide the file
+# Examples:
+got.s01.complete,1399
+Home Videos,ignore
