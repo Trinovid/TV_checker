@@ -99,16 +99,16 @@ def write_excel(report: dict, output_file: str) -> None:
     ws.autofilter(0, 0, max(row, 1), 5)
 
     # ------------------------------------------------------------------ Upgrades
-    ws = sheet("Upgrades", [("Show", 30), ("Episode", 11), ("Resolution", 11), ("Video Codec", 11),
-                            ("Video kbps", 11), ("Audio", 16), ("Reasons", 60), ("File", 60)])
+    ws = sheet("Upgrades", [("Show", 30), ("Episode", 11), ("Resolution", 11), ("HDR", 12), ("Bit Depth", 10),
+                            ("Aspect Ratio", 12), ("Video Codec", 11), ("Video kbps", 11), ("Audio Codec", 14),
+                            ("Channels", 9), ("Size GB", 9), ("Reasons", 60), ("File", 60)])
     ups = [m for m in report["library"] if m["upgrade_reasons"]]
     for row, m in enumerate(ups, 1):
-        ws.write_row(row, 0, [m["title"], m["ep_label"], m["resolution"], m["video_codec"],
-                              m["video_bitrate_kbps"] or m["overall_bitrate_kbps"],
-                              f"{m['audio_codec'] or ''} {m['audio_channels'] or ''}".strip(),
-                              "; ".join(m["upgrade_reasons"])])
-        ws.write_url(row, 7, _file_url(m["path"]), link, m["path"])
-    ws.autofilter(0, 0, max(len(ups), 1), 7)
+        ws.write_row(row, 0, [m["title"], m["ep_label"], m["resolution"], m["hdr"], m["color_depth"], m["aspect_ratio"],
+                              m["video_codec"], m["video_bitrate_kbps"] or m["overall_bitrate_kbps"],
+                              m["audio_codec"], m["audio_channels"], m["size_gb"], "; ".join(m["upgrade_reasons"])])
+        ws.write_url(row, 12, _file_url(m["path"]), link, m["path"])
+    ws.autofilter(0, 0, max(len(ups), 1), 12)
 
     # ------------------------------------------------------------------ Unmatched
     ws = sheet("Unmatched", [("Guessed Show", 34), ("Guessed Year", 12), ("Episode", 10), ("File", 80)])

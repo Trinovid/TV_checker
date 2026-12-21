@@ -56,6 +56,8 @@ Plex has already identified your shows and numbered your episodes, so TV Checker
 
 - **Better matching.** Each file Plex knows gets Plex's show (its TMDB id, or its TheTVDB or IMDb id converted to TMDB) and Plex's season and episode numbers. That fixes abbreviated folder names, absolute-numbered anime and files holding two episodes. A line in `overrides.csv` still beats Plex for the show.
 - **Play in Plex.** A ▶ button on show posters, in the show and episode panels and in the Episodes and Upgrades tables opens the show or episode in Plex.
+- **Watched status.** Each run reads what you've watched in Plex. Watched files get a ✓ Watched tag and a Watched column, and the Episodes and Upgrades tabs can filter on it. A file holding two episodes counts as watched once both are. The Overview gets a **Watched** tile, a **Watched vs not yet watched** panel (shows in progress, hours left) and **Recently watched**.
+- **Mark watched from the dashboard.** In the live dashboard (below), tick episodes in the Episodes or Upgrades table, or tick the box in the heading to select every match, then use **✓ Mark watched** or **Mark unwatched** in the bar at the bottom. An episode's panel has its own button, and a show's panel can mark all its files at once. The change is made in Plex itself, for the account the token belongs to.
 
 Add these lines to your `.env`:
 
@@ -71,12 +73,27 @@ PLEX_LIBRARIES=TV shows
 
 Files are paired with Plex by file name (and size), so this works even if Plex sees the drive under a different path. If Plex can't be reached, the run carries on using the last Plex snapshot. Use `--no-plex` to skip Plex for one run.
 
+## Live dashboard
+
+```bash
+python -m tv_checker serve
+```
+
+Or double-click **TV Dashboard.cmd**. This opens the dashboard at `http://127.0.0.1:8766` and keeps it up to date while the window stays open:
+
+- Every 5 minutes it re-scans the TV folders your last scan used, refreshes Plex watched status and TMDB episode lists. **Sync now** in the header does it straight away.
+- When something changed, a **Your library changed… Refresh** banner appears.
+- Files changed in the last 10 minutes are left for the next check, as they may still be copying or downloading.
+- Starting it again while it's running just opens the running dashboard.
+
+Options: `serve FOLDER...` to watch other folders, `--port`, `--sync-every MINUTES`, `--settle MINUTES` and `--no-browser`. It needs `PLEX_URL` and `PLEX_TOKEN`. It only accepts connections from this computer, and the Plex token stays in the server: the page never sees it.
+
 ## Outputs
 
 | File | What's in it |
 |---|---|
-| `dashboard.html` | A single self-contained page with no server needed. Tabs: **Overview** (headline numbers, quality breakdowns, shows closest to complete, coming up next), **Shows** (poster grid with progress bars; click a show for its seasons, missing episodes and your files), **Missing** (gaps in seasons you have, optionally whole seasons you don't own), **Episodes** (searchable, sortable table of every file), **Upgrades** and **Unmatched**. Follows your system's light/dark mode; S/M/L/XL changes poster size. |
-| `tv_list.xlsx` | Sheets: **Episodes** (one row per file), **Shows**, **Missing** (one row per missing or upcoming episode), **Upgrades** and **Unmatched**. |
+| `dashboard.html` | A single self-contained page with no server needed. Tabs: **Overview** (headline numbers, quality breakdowns, shows closest to complete, coming up next), **Shows** (poster grid with progress bars; click a show for its seasons, missing episodes and your files), **Missing** (gaps in seasons you have, optionally whole seasons you don't own), **Episodes** (searchable, sortable table of every file), **Upgrades** (tick-box filters by resolution, reason, HDR, audio and watched status, and a sortable table with every file's full details) and **Unmatched**. Follows your system's light/dark mode; S/M/L/XL changes poster size. |
+| `tv_list.xlsx` | Sheets: **Episodes** (one row per file), **Shows**, **Missing** (one row per missing or upcoming episode), **Upgrades** (with HDR, bit depth, aspect ratio, codecs, channels and size) and **Unmatched**. |
 | `tv_checker.db` | The cache (SQLite). Keep it: it makes later runs fast. |
 
 ## How it works
@@ -109,7 +126,9 @@ Home Videos,ignore
 ## Upgrade rules
 
 - **Resolution** is classified by frame width; **HDR** can be `DV + HDR10`, `HDR10+`, `HDR10`, `HLG` or `SDR`; **Audio** shows the best track in the file.
-- **Upgrade?** lists the reasons a file is flagged. Bitrate floors are 15/6/3 Mbps for 2160p/1080p/720p H.264, and half that for HEVC and AV1. On the dashboard's **Upgrades** tab, the **Bitrate threshold** slider scales these from 0% (bitrate ignored) to 200% and updates every tab straight away. Next to it, **Flag stereo-only audio** is off by default, since stereo is no loss on TV speakers; tick it if you use a surround system. Both settings are remembered. The Excel file always uses the defaults, which you can change in `tv_checker/report.py`.
+- **Upgrade?** lists the reasons a file is flagged. Bitrate floors are 15/6/3 Mbps for 2160p/1080p/720p H.264, and half that for HEVC and AV1. On the dashboard's **Upgrades** tab, the **Bitrate threshold** slider scales these from 0% (bitrate ignored) to 200% and updates every tab straight away. Next to it, **Flag stereo-only audio** is off by default, since stereo is no loss on TV speakers; tick it if you use a surround system. Both settings are remembered. Below them, tick boxes narrow the list: ticks in one row add up (2160p or 1080p), ticks in different rows narrow it (2160p and Dolby Vision). Each box shows how many files it would give.
+
+A file whose first 64 KB are all empty is reported as **Starts with empty data**: an unfinished download that reserved its space but never filled it. Re-download it. The Excel file always uses the defaults, which you can change in `tv_checker/report.py`.
 
 ## Commands and options
 
@@ -119,6 +138,7 @@ python -m tv_checker scan FOLDER...  # only refresh the file cache
 python -m tv_checker enrich          # only refresh TMDB and Plex data
 python -m tv_checker report          # only rebuild Excel and the dashboard from the cache
 python -m tv_checker demo            # sample dashboard
+python -m tv_checker serve           # live dashboard: keeps itself up to date, marks watched in Plex
 ```
 
 | Option | Effect |

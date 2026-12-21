@@ -18,6 +18,9 @@ def test_parse_episode_rows():
     (r,) = parse_episode(item, (69740, None, None))
     assert (r["basename"], r["season"], r["episode"], r["tmdb_id"], r["show_rating_key"]) == \
         ("ozark s03e02.mp4", 3, 2, 69740, "3")
+    assert (r["view_count"], r["last_viewed_at"]) == (0, None)
+    (r,) = parse_episode({**item, "viewCount": 2, "lastViewedAt": 1_700_000_000}, (69740, None, None))
+    assert (r["view_count"], r["last_viewed_at"]) == (2, 1_700_000_000)
 
 
 def test_file_basename_and_play_link():

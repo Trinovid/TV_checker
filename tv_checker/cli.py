@@ -5,11 +5,13 @@
     python -m tv_checker enrich                          # just refresh TMDB data
     python -m tv_checker report                          # rebuild Excel + dashboard from the cache
     python -m tv_checker demo                            # sample dashboard, no key or files needed
+    python -m tv_checker serve                           # live dashboard: auto-sync + mark watched in Plex
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -112,10 +114,21 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("enrich", parents=[common, tmdb_opts], help="match files and fetch episode lists from TMDB")
     sub.add_parser("report", parents=[common], help="write Excel and dashboard from the cache")
     sub.add_parser("demo", parents=[common], help="write a demo dashboard from built-in sample data")
+    serve_p = sub.add_parser("serve", parents=[common], help="dashboard that keeps itself up to date and can mark "
+                             "episodes watched in Plex")
+    serve_p.add_argument("folders", nargs="*", help="folders to watch (default: the ones your last scan used)")
+    serve_p.add_argument("--port", type=int, default=8766, help="local port (default: %(default)s)")
+    serve_p.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    serve_p.add_argument("--sync-every", type=float, default=5, help="minutes between checks (default: %(default)s)")
+    serve_p.add_argument("--settle", type=float, default=10, help="leave files changed in the last N minutes for "
+                         "later, as they may still be copying (default: %(default)s)")
+    serve_p.add_argument("--overrides", default="overrides.csv", help=argparse.SUPPRESS)
+    serve_p.add_argument("--language", default="en-US", help=argparse.SUPPRESS)
+    serve_p.add_argument("--tmdb-key", help=argparse.SUPPRESS)
 
     load_env_file()
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in {"run", "scan", "enrich", "report", "demo", "-h", "--help", "--version"}:
+    if not argv or argv[0] not in {"run", "scan", "enrich", "report", "demo", "serve", "-h", "--help", "--version"}:
         argv = ["run", *argv]
     args = parser.parse_args(argv)
 
@@ -128,11 +141,34 @@ def main(argv: list[str] | None = None) -> int:
         _outputs(conn, args, demo=True)
         return 0
 
+    if args.command == "serve":
+        url, token = os.environ.get("PLEX_URL"), os.environ.get("PLEX_TOKEN")
+        if not (url and token):
+            log("Error: serve needs PLEX_URL and PLEX_TOKEN in .env.")
+            return 2
+        from .serve import Syncer, serve
+        conn = db.connect(args.db)
+        saved = db.get_meta(conn, "scan_folders")
+        paths = [r[0] for r in conn.execute("SELECT path FROM files")]
+        conn.close()
+        folders = args.folders or (json.loads(saved) if saved else [])
+        if not folders and paths:  # caches from before folders were saved: the folder the files share
+            folders = [os.path.commonpath(paths) if len(paths) > 1 else os.path.dirname(paths[0])]
+            log(f"Watching {folders[0]} (where your cached episodes are). Pass folders to change it.")
+        if not folders:
+            log("Error: no folders to watch. Pass them (serve D:\\TV) or run a scan first.")
+            return 2
+        plex = PlexClient(url, token)
+        syncer = Syncer(args.db, plex, folders, tmdb=_client(args), every_minutes=args.sync_every,
+                        settle_minutes=args.settle, overrides=args.overrides)
+        return serve(args.db, plex, port=args.port, open_browser=not args.no_browser, syncer=syncer)
+
     conn = db.connect(args.db)
     try:
         if args.command in ("run", "scan"):
             folders = args.folders or [input("Enter the directory to scan: ").strip().strip('"')]
             stats = scan(conn, folders, full=args.full, min_size_mb=args.min_size_mb, workers=args.workers)
+            db.set_meta(conn, "scan_folders", json.dumps([os.path.abspath(f) for f in folders]))  # for serve
             log(f"Scan: {stats['found']} video files · {stats['probed']} read · {stats['skipped']} unchanged · "
                 f"{stats['removed']} removed · {stats['errors']} errors")
         if args.command in ("run", "enrich"):

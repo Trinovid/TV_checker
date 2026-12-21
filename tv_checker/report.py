@@ -139,6 +139,11 @@ def build_report(conn, today: dt.date | None = None, demo: bool = False) -> dict
             "show_guess": f["show_guess"],
             "year_guess": f["year_guess"],
             "plex_url": play_link(plex_id, parts[0]["rating_key"]) if parts else None,
+            # A file can hold several episodes; it counts as watched once all of them are.
+            "plex_keys": [p["rating_key"] for p in parts],
+            "watched": bool(parts) and all(p["view_count"] for p in parts),
+            "watched_on": max((dt.date.fromtimestamp(p["last_viewed_at"]).isoformat() for p in parts
+                               if p["view_count"] and p["last_viewed_at"]), default=None),
         })
     library.sort(key=lambda r: (r["title"].lower(), r["season"] if r["season"] is not None else 9999,
                                 r["episodes"][:1] or [0], r["file_name"].lower()))
@@ -242,6 +247,7 @@ def build_report(conn, today: dt.date | None = None, demo: bool = False) -> dict
         "upcoming": sum(x["upcoming"] for x in show_rows),
         "running": sum(1 for x in show_rows if x["status"] in ("Returning Series", "In Production")),
         "plex": bool(plex_id),
+        "watched": sum(1 for r in library if r["watched"]),
     }
 
     def breakdown(key, order=None):

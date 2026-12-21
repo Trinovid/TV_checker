@@ -41,7 +41,8 @@ class PlexClient:
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.load(resp).get("MediaContainer", {})
+                body = resp.read()
+            return json.loads(body).get("MediaContainer", {}) if body.strip() else {}  # (un)scrobble replies empty
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
                 raise PlexError("Plex rejected the token (401). Check PLEX_TOKEN.") from None
@@ -64,6 +65,11 @@ class PlexClient:
             names = ", ".join(str(d.get("title")) for d in sections)
             raise PlexError(f"PLEX_LIBRARIES matches no Plex TV library. Available: {names}")
         return chosen
+
+    def set_watched(self, rating_key: str, watched: bool) -> None:
+        """Mark an episode (or a whole show or season) played or unplayed for the token's account."""
+        self._get("/:/scrobble" if watched else "/:/unscrobble", key=rating_key,
+                  identifier="com.plexapp.plugins.library")
 
     def episodes(self) -> list[dict]:
         """Every episode in every TV library, flattened to one dict per media file and episode."""
@@ -111,6 +117,8 @@ def parse_episode(item: dict, show_ids: tuple) -> list[dict]:
                 "tmdb_id": tmdb_id,
                 "tvdb_id": tvdb_id,
                 "imdb_id": imdb_id,
+                "view_count": item.get("viewCount") or 0,
+                "last_viewed_at": item.get("lastViewedAt"),
             })
     return rows
 

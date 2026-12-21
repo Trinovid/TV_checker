@@ -72,6 +72,12 @@ def test_probe_never_raises_on_garbage(tmp_path):
     assert info.error   # counted as an error, not silently "Unknown"
 
 
+def test_probe_names_a_reserved_but_empty_download(tmp_path):
+    empty = tmp_path / "Show.S01E01.mp4"
+    empty.write_bytes(bytes(200_000))          # what a torrent client leaves before any data arrives
+    assert probe(str(empty)).error.startswith("Starts with empty data")
+
+
 def make_video(path, width=1920, height=800, channels=6):
     subprocess.run(
         ["ffmpeg", "-loglevel", "error", "-y",
