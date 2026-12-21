@@ -6,6 +6,7 @@ import csv
 import json
 import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import db
@@ -25,22 +26,30 @@ def log(msg: str) -> None:
 # --------------------------------------------------------------------------- scan
 
 def scan(conn, roots: list[str], full: bool = False, min_size_mb: float = DEFAULT_MIN_SIZE_MB,
-         workers: int = 4) -> dict:
-    """Scan folders into the cache. Unchanged files are skipped unless `full` is set."""
-    stats = {"found": 0, "probed": 0, "skipped": 0, "errors": 0, "removed": 0}
+         workers: int = 4, settle_seconds: float = 0, verbose: bool = True) -> dict:
+    """Scan folders into the cache. Unchanged files are skipped unless `full` is set.
+
+    Files modified in the last `settle_seconds` are left for a later scan: they may still be copying
+    or downloading, and reading them now would record a half-written file.
+    """
+    stats = {"found": 0, "probed": 0, "skipped": 0, "errors": 0, "removed": 0, "settling": 0}
+    say = log if verbose else (lambda msg: None)
     for root in roots:
         root = os.path.abspath(os.path.expanduser(root))
         if not os.path.isdir(root):
             log(f"! Not a folder, skipping: {root}")
             continue
-        log(f"Scanning {root} ...")
+        say(f"Scanning {root} ...")
         paths = list(find_video_files(root, min_size_mb))
         stats["found"] += len(paths)
 
         todo = []
+        now = time.time()
         for path in paths:
             st = os.stat(path)
-            if not full and db.file_is_current(conn, path, st.st_size, st.st_mtime):
+            if settle_seconds and now - st.st_mtime < settle_seconds:
+                stats["settling"] += 1
+            elif not full and db.file_is_current(conn, path, st.st_size, st.st_mtime):
                 stats["skipped"] += 1
             else:
                 todo.append(path)
@@ -52,9 +61,9 @@ def scan(conn, roots: list[str], full: bool = False, min_size_mb: float = DEFAUL
                 stats["probed"] += 1
                 if info.error:
                     stats["errors"] += 1
-                    log(f"  ! {info.path}: {info.error}")
+                    say(f"  ! {info.path}: {info.error}")
                 if i % 25 == 0 or i == len(todo):
-                    log(f"  probed {i}/{len(todo)}")
+                    say(f"  probed {i}/{len(todo)}")
                     conn.commit()
 
         stats["removed"] += db.remove_missing_files(conn, root, set(paths))

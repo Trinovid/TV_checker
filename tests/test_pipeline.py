@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 
 import openpyxl
 
@@ -7,7 +8,7 @@ from tv_checker import db
 from tv_checker.dashboard import render_dashboard
 from tv_checker.demo import populate
 from tv_checker.excel import write_excel
-from tv_checker.pipeline import apply_overrides, enrich
+from tv_checker.pipeline import apply_overrides, enrich, scan
 from tv_checker.report import bitrate_floor, build_report, episode_label, ranges, upgrade_reasons
 
 TODAY = dt.date(2026, 1, 1)
@@ -109,7 +110,11 @@ def test_demo_outputs(tmp_path):
     assert "__REPORT_JSON__" not in html and "</script><script" not in json.dumps(r)
     out = tmp_path / "t.xlsx"
     write_excel(r, str(out))
-    assert openpyxl.load_workbook(out).sheetnames == ["Episodes", "Shows", "Missing", "Upgrades", "Unmatched"]
+    wb = openpyxl.load_workbook(out)
+    assert wb.sheetnames == ["Episodes", "Shows", "Missing", "Upgrades", "Unmatched"]
+    assert [c.value for c in wb["Upgrades"][1]] == ["Show", "Episode", "Resolution", "HDR", "Bit Depth", "Aspect Ratio",
+                                                   "Video Codec", "Video kbps", "Audio Codec", "Channels", "Size GB",
+                                                   "Reasons", "File"]
 
 
 def test_numbering_mismatch_is_not_counted_as_missing(tmp_path):
@@ -123,3 +128,31 @@ def test_numbering_mismatch_is_not_counted_as_missing(tmp_path):
     assert show["numbering_mismatch"] and show["unplaced"] == 6 and not show["complete"]
     assert r["stats"]["numbering_mismatch"] == 1
     assert r["stats"]["gaps"] == 0 and r["stats"]["missing_seasons"] == 0
+
+
+def test_scan_leaves_files_still_being_written_for_later(tmp_path):
+    root = tmp_path / "TV" / "Show"
+    root.mkdir(parents=True)
+    old, fresh = root / "Show.S01E01.mkv", root / "Show.S01E02.mkv"
+    for f in (old, fresh):
+        f.write_bytes(b"not really a video")
+    os.utime(old, (1_000_000, 1_000_000))
+    conn = db.connect(":memory:")
+    stats = scan(conn, [str(tmp_path / "TV")], min_size_mb=0, settle_seconds=600, verbose=False)
+    assert (stats["settling"], stats["probed"]) == (1, 1)
+    assert scan(conn, [str(tmp_path / "TV")], min_size_mb=0, verbose=False)["probed"] == 2   # E02 now, E01 retried (error)
+
+
+def test_double_episode_is_watched_only_when_both_halves_are(tmp_path):
+    conn = db.connect(str(tmp_path / "t.db"))
+    db.upsert_file(conn, {"path": "/tv/Show/double.mkv", "size_bytes": 500, "mtime": 0},
+                   {"show": "Show", "year": None, "season": 1, "episodes": [5, 6]})
+    part = {"basename": "double.mkv", "size_bytes": 500, "show_rating_key": "1", "show_title": "Show", "season": 1,
+            "tmdb_id": None, "tvdb_id": None, "imdb_id": None, "last_viewed_at": 1_700_000_000}
+    db.store_plex(conn, "srv", [{**part, "rating_key": "5", "episode": 5, "view_count": 1},
+                                {**part, "rating_key": "6", "episode": 6, "view_count": 0}])
+    [row] = build_report(conn)["library"]
+    assert row["plex_keys"] == ["5", "6"] and not row["watched"]
+    conn.execute("UPDATE plex_parts SET view_count = 1")
+    [row] = build_report(conn)["library"]
+    assert row["watched"] and row["watched_on"] == dt.date.fromtimestamp(1_700_000_000).isoformat()

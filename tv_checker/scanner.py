@@ -162,6 +162,16 @@ def find_video_files(root: str, min_size_mb: float = DEFAULT_MIN_SIZE_MB) -> Ite
             yield path
 
 
+def _starts_empty(path: str) -> bool:
+    """True if the first 64 KB are all zero bytes: a torrent client reserved the file but never wrote its start."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(65536)
+        return bool(head) and not any(head)
+    except OSError:
+        return False
+
+
 def probe(path: str) -> FileInfo:
     """Extract metadata for one file. Never raises: failures are recorded in `error`."""
     stat = os.stat(path)
@@ -179,7 +189,8 @@ def probe(path: str) -> FileInfo:
         info.error = f"Could not read tracks: {exc}"
         return info
     if not any(t.track_type == "Video" for t in media.tracks):
-        info.error = "No video track: the file may be damaged or an unfinished download"
+        info.error = ("Starts with empty data: an unfinished download (space reserved but never filled). Re-download it"
+                      if _starts_empty(path) else "No video track: the file may be damaged or an unfinished download")
     return info
 
 

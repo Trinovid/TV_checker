@@ -158,6 +158,13 @@
   .toolbar.threshold span { color: var(--text-secondary); }
   .toolbar.threshold label.stereo { margin-left: 16px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
   .toolbar.threshold input[type=checkbox] { accent-color: var(--accent-ink); }
+  .filters { display: grid; gap: 8px; margin-bottom: 16px; font-size: 13px; }
+  .filters fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .filters legend { float: left; width: 84px; color: var(--text-secondary); }
+  .filters label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .filters label.none { opacity: .5; }
+  .filters label span { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .filters input { accent-color: var(--accent-ink); }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
   .seg button { font: inherit; border: 0; background: none; color: var(--text-secondary); padding: 7px 12px; cursor: pointer; min-height: 34px; }
   .seg button + button { border-left: 1px solid var(--border); }
@@ -240,6 +247,25 @@
     padding: 8px 14px; border-radius: 8px; text-decoration: none; margin: 6px 10px 0 0;
   }
   .btn-play:hover { filter: brightness(1.06); }
+  .btn-watch {
+    font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer; margin: 6px 10px 0 0;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  }
+  .btn-watch:hover { background: var(--surface-2); }
+  .btn-watch:disabled { opacity: .5; cursor: wait; }
+  th.sel, td.sel { width: 1%; padding-right: 0; }
+  td.sel input, th.sel input { accent-color: var(--accent-ink); width: 16px; height: 16px; cursor: pointer; }
+  #selBar {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 40; display: flex; gap: 8px;
+    align-items: center; padding: 8px 8px 8px 16px; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.18); font-size: 13px;
+  }
+  #selBar .btn-watch { margin: 0; }
+  #liveBanner {
+    display: flex; gap: 12px; align-items: center; margin: 0 0 16px; padding: 10px 10px 10px 16px; border-radius: 10px;
+    background: var(--series-1-soft); color: var(--text-primary); font-size: 13px;
+  }
+  #liveBanner .btn-watch { margin: 0 0 0 auto; }
   a.play-cell { text-decoration: none; font-weight: 650; color: #b37a00; white-space: nowrap; }
   #toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: var(--text-primary);
@@ -258,6 +284,7 @@
   th .arrow { font-size: 10px; margin-left: 3px; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr:hover { background: var(--surface-2); }
+  td.why { min-width: 260px; }
   td.path { color: var(--text-secondary); font-size: 12px; word-break: break-all; min-width: 240px; }
   .row-link { cursor: pointer; }
 
@@ -398,6 +425,7 @@
     if (m.audio_codec && /Atmos|DTS:X/.test(m.audio_codec)) out.push(`<span class="chip hi">${m.audio_codec.includes("DTS:X") ? "DTS:X" : "Atmos"}</span>`);
     if (m.upgrade_reasons && m.upgrade_reasons.length) out.push(`<span class="chip warn" title="${esc(m.upgrade_reasons.join("; "))}">Upgrade</span>`);
     if (m.duplicate) out.push(`<span class="chip warn">Dupe</span>`);
+    if (m.watched) out.push(`<span class="chip" title="Watched${m.watched_on ? " " + esc(m.watched_on) : ""}">✓ Watched</span>`);
     return `<div class="chips">${out.join("")}</div>`;
   }
   const meter = (owned, total, tip) =>
@@ -455,6 +483,102 @@
   const filesByShow = new Map();
   for (const m of R.library) if (m.show_id) (filesByShow.get(m.show_id) || filesByShow.set(m.show_id, []).get(m.show_id)).push(m);
   const unmatched = R.library.filter(m => !m.matched);
+  const setWatchedLabel = m => { m.watched_label = m.watched ? m.watched_on || "Yes" : ""; };
+  R.library.forEach(setWatchedLabel);
+
+  // From `serve`: the server re-scans in the background; offer a refresh when its version moves on.
+  if (R.live) {
+    const btn = document.createElement("button");
+    btn.className = "theme-btn"; btn.type = "button"; btn.id = "syncBtn"; btn.textContent = "Sync now";
+    $("#themeBtn").before(btn);
+    const syncedText = st => `Synced ${st.last_sync || "—"}${st.settling ? ` · ${plural(st.settling, "file")} still copying` : ""}`;
+    $("#generated").textContent = syncedText(R);
+    const status = () => fetch("/api/status", { cache: "no-store" }).then(r => r.json());
+    const offerRefresh = () => {
+      if ($("#liveBanner")) return;
+      const b = document.createElement("div"); b.id = "liveBanner"; b.setAttribute("role", "status");
+      b.innerHTML = `<span>Your library changed since this page loaded.</span><button class="btn-watch" type="button">Refresh</button>`;
+      b.querySelector("button").addEventListener("click", () => location.reload());
+      $("#tabs").after(b);
+    };
+    const check = st => {
+      $("#generated").textContent = syncedText(st);
+      $("#generated").title = st.error ? `Last sync had a problem: ${st.error}` : "";
+      if (st.version !== R.version) offerRefresh();
+      return st;
+    };
+    setInterval(() => status().then(check).catch(() => { $("#generated").textContent = "Not connected: is the serve window still open?"; }), 30000);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; btn.textContent = "Syncing…";
+      try {
+        const before = await status();
+        await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        let st = before;
+        for (let i = 0; i < 180 && st.runs === before.runs; i++) {   // wait for the sync it started (up to 3 min)
+          await new Promise(r => setTimeout(r, 1000)); st = await status();
+        }
+        check(st);
+        if (st.version === R.version) toast(st.error ? `Sync finished with a problem: ${st.error}` : "No changes: the dashboard is up to date");
+      } catch (err) { toast("Couldn't reach the serve window: is it still open?"); }
+      btn.disabled = false; btn.textContent = "Sync now";
+    });
+  }
+
+  // Marking episodes watched works only when the page comes from `python -m tv_checker serve` (R.live),
+  // which holds the Plex token. Ticked files are kept by path; Plex marks episodes by their ids (plex_keys).
+  const sel = new Set();
+  const shown = { lib: [], up: [] };
+  let reopen = null;   // redraws the open panel after a change
+  const selHead = which => R.live ? `<th class="sel"><input type="checkbox" data-selall="${which}" aria-label="Select all ${fmt(shown[which].length)} matching"${
+    shown[which].some(m => m.plex_keys.length) && shown[which].every(m => !m.plex_keys.length || sel.has(m.path)) ? " checked" : ""}></th>` : "";
+  const selCell = m => R.live ? `<td class="sel"><input type="checkbox" data-sel="${esc(m.path)}" aria-label="Select ${esc(m.title)} ${esc(m.ep_label || "")}"${
+    sel.has(m.path) ? " checked" : ""}${m.plex_keys.length ? "" : ` disabled title="Not in Plex"`}></td>` : "";
+  function renderSelBar() {
+    let bar = $("#selBar");
+    if (!sel.size) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement("div"); bar.id = "selBar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Selection"); document.body.append(bar); }
+    bar.innerHTML = `<span>${plural(sel.size, "file")} selected</span>
+      <button class="btn-watch" data-mark="1">✓ Mark watched</button><button class="btn-watch" data-mark="0">Mark unwatched</button>
+      <button class="btn-watch" data-selclear>Clear</button>`;
+  }
+  async function markWatched(files, watched, btns = []) {
+    const keys = [...new Set(files.flatMap(m => m.plex_keys))];
+    if (!keys.length) return;
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      const res = await fetch("/api/watched", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys, watched }) });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error || res.status);
+      const done = new Set(out.done), today = new Date().toISOString().slice(0, 10);
+      for (const m of R.library) if (m.plex_keys.length && m.plex_keys.every(k => done.has(k))) {
+        m.watched = watched; m.watched_on = watched ? today : null; setWatchedLabel(m);
+      }
+      toast(`${plural(out.done.length, "episode")} marked ${watched ? "watched" : "unwatched"} in Plex`
+        + (out.failed.length ? `. ${fmt(out.failed.length)} failed: ${out.error}` : ""));
+      sel.clear();
+    } catch (err) {
+      toast(`Couldn't update Plex: ${err.message}. Is the serve window still open?`);
+    }
+    btns.forEach(b => { b.disabled = false; });
+    renderSelBar(); renderOverview(); renderLibrary(); renderUpgrades();
+    if (reopen && $("#drawerRoot .drawer")) reopen();
+  }
+  document.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.sel !== undefined) { sel[t.checked ? "add" : "delete"](t.dataset.sel); renderSelBar(); }
+    else if (t.dataset.selall) {
+      for (const m of shown[t.dataset.selall]) if (m.plex_keys.length) sel[t.checked ? "add" : "delete"](m.path);
+      renderSelBar(); t.dataset.selall === "lib" ? renderLibrary() : renderUpgrades();
+    }
+  });
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-mark], [data-selclear], [data-watch], [data-watch-show]");
+    if (!b) return;
+    if (b.dataset.selclear !== undefined) { sel.clear(); renderSelBar(); renderLibrary(); renderUpgrades(); return; }
+    if (b.dataset.watch !== undefined) return markWatched([byPath.get(b.dataset.watch)], b.dataset.to === "1", [b]);
+    if (b.dataset.watchShow !== undefined) return markWatched(filesByShow.get(+b.dataset.watchShow) || [], b.dataset.to === "1", [b]);
+    markWatched([...sel].map(p => byPath.get(p)), b.dataset.mark === "1", [...$("#selBar").querySelectorAll("button")]);
+  });
 
   // Upgrade threshold: the slider scales every file's bitrate floor (100% = the defaults in report.py,
   // 0% = bitrate ignored). The stereo flag is off by default: on TV speakers stereo is no loss.
@@ -523,7 +647,39 @@
     const rest = items.slice(n - 1).reduce((a, i) => a + i.count, 0);
     return [...items.slice(0, n - 1), { label: "Other", count: rest }];
   }
+  // Watched vs not yet, by file: the same count the Episodes tab's Watched filter gives.
+  function watchedSummary() {
+    const all = R.library, seen = all.filter(m => m.watched);
+    const hours = Math.round(all.filter(m => !m.watched).reduce((t, m) => t + (m.duration_min || 0), 0) / 60);
+    const perShow = new Map();
+    for (const m of all) if (m.show_id) {
+      const r = perShow.get(m.show_id) || perShow.set(m.show_id, { n: 0, w: 0, last: "" }).get(m.show_id);
+      r.n++; if (m.watched) { r.w++; if ((m.watched_on || "") > r.last) r.last = m.watched_on || ""; }
+    }
+    const rows = [...perShow].map(([id, r]) => ({ s: showById.get(id), ...r })).filter(r => r.s);
+    return { all, seen, hours, rows, pct: all.length ? Math.round(100 * seen.length / all.length) : 0 };
+  }
+  function renderWatched(W) {
+    const done = W.rows.filter(r => r.w === r.n).length, started = W.rows.filter(r => r.w && r.w < r.n);
+    const going = started.sort((a, b) => b.last.localeCompare(a.last) || b.w / b.n - a.w / a.n).slice(0, 12);
+    const recent = R.library.filter(m => m.watched && m.watched_on).sort((a, b) => b.watched_on.localeCompare(a.watched_on)).slice(0, 12);
+    return `<div class="grid-2">
+      <div class="card panel"><h2>Watched vs not yet watched</h2>
+        <p class="caption">${fmt(W.seen.length)} of ${plural(W.all.length, "file")} watched (${W.pct}%), with about ${fmt(W.hours)} hours still to watch.
+          ${plural(done, "show")} watched to the end, ${fmt(started.length)} in progress, ${fmt(W.rows.length - done - started.length)} not started.</p>
+        <div class="meter" style="height:10px;margin:4px 0 16px" data-tip="${W.pct}% of files watched"><span style="width:${W.pct}%"></span></div>
+        ${going.length ? `<div class="table-wrap"><table><thead><tr><th>In progress</th><th class="num">Watched</th><th class="num">Not yet</th><th style="width:35%"></th></tr></thead><tbody>
+          ${going.map(r => `<tr class="row-link" data-show="${r.s.id}"><td>${esc(r.s.name)}</td><td class="num">${fmt(r.w)}</td><td class="num">${fmt(r.n - r.w)}</td>
+            <td>${meter(r.w, r.n, `${r.w} of ${r.n} files watched`)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="empty">No show is part-way through.</div>`}</div>
+      <div class="card panel"><h2>Recently watched</h2><p class="caption">From your Plex history</p>
+        ${recent.length ? `<div class="table-wrap"><table><thead><tr><th>Show</th><th>Episode</th><th>Watched on</th></tr></thead><tbody>
+          ${recent.map(m => `<tr class="row-link" data-path="${esc(m.path)}"><td>${esc(m.title)}</td><td>${esc(m.ep_label || "")} ${esc(m.episode_title || "")}</td><td>${esc(m.watched_on)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="empty">Nothing watched yet.</div>`}</div>
+    </div>`;
+  }
   function renderOverview() {
+    const W = S.plex ? watchedSummary() : null;
     const nearly = checked.filter(s => s.gaps).slice().sort((a, b) => a.gaps - b.gaps || a.name.localeCompare(b.name)).slice(0, 12);
     const soon = R.shows.filter(s => s.next_episode && s.next_episode.air_date)
       .sort((a, b) => a.next_episode.air_date.localeCompare(b.next_episode.air_date)).slice(0, 12);
@@ -538,6 +694,7 @@
         ${kpi("Missing episodes", fmt(S.gaps), `in seasons you have · ${plural(S.missing_seasons, "season")} not owned`, "missing")}
         ${kpi("Upcoming", fmt(S.upcoming), "announced episodes not aired yet", null)}
         ${kpi("Upgrade candidates", fmt(S.upgrades), `${plural(S.unmatched, "unmatched file")}`, "upgrades")}
+        ${W ? kpi("Watched", `${W.pct}%`, `${fmt(W.seen.length)} of ${plural(W.all.length, "file")} · ${fmt(W.hours)} h to go`, "library") : ""}
       </div>
       <div class="grid-3">
         <div class="card panel"><h2>Files by resolution</h2><p class="caption">Classified by frame width</p>
@@ -547,6 +704,7 @@
         <div class="card panel"><h2>Files by best audio track</h2><p class="caption">Highest-quality track in each file</p>
           ${hbar(topN(R.breakdowns.audio, 7), S.files)}</div>
       </div>
+      ${W ? renderWatched(W) : ""}
       <div class="grid-2">
       <div class="card panel">
         <h2>Closest to complete</h2><p class="caption">Shows with the fewest episodes missing from seasons you already have</p>
@@ -644,10 +802,11 @@
 
   // ---------------------------------------------------------------- episodes (library)
   const MAX_ROWS = 600;   // a full table of thousands of rows is slow to redraw; search narrows it
-  const lib = { q: "", res: "", show: "", sort: "title", dir: 1 };
+  const lib = { q: "", res: "", show: "", watched: "", sort: "title", dir: 1 };
   const COLS = [
     ["title", "Show"], ["ep_label", "Episode"], ["episode_title", "Title"], ["resolution", "Res"], ["video_codec", "Codec"],
     ["video_bitrate_kbps", "Video kbps", "num"], ["audio_codec", "Audio"], ["audio_channels", "Ch"], ["size_gb", "GB", "num"],
+    ...(S.plex ? [["watched_label", "Watched"]] : []),
   ];
   const RES_RANK = { "2160p": 4, "1080p": 3, "720p": 2, "SD": 1, "Unknown": 0 };
   function sortVal(m, key) {
@@ -664,6 +823,7 @@
           <input type="search" id="libQ" placeholder="Search show, episode or file" aria-label="Search episodes">
           <select id="libRes" aria-label="Resolution">${opts(["2160p", "1080p", "720p", "SD"].filter(r => R.library.some(m => m.resolution === r)), "Any resolution")}</select>
           <select id="libShow" aria-label="Show"><option value="">Any show</option>${R.shows.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
+          ${S.plex ? `<select id="libWatched" aria-label="Watched"><option value="">Watched or not</option><option value="1">Watched</option><option value="0">Not watched</option></select>` : ""}
           <span class="spacer"></span><span class="result-count" id="libCount"></span></div><div id="libBody"></div>`;
       el.dataset.ready = 1;
       const bind = (id, key, ev = "change") => $(id).addEventListener(ev, e => {
@@ -671,10 +831,12 @@
         renderLibrary();
       });
       bind("#libQ", "q", "input"); bind("#libRes", "res"); bind("#libShow", "show");
+      if (S.plex) bind("#libWatched", "watched");
     }
     let rows = R.library.filter(m =>
       (!lib.q || [m.title, m.ep_label, m.episode_title, m.file_name].join(" ").toLowerCase().includes(lib.q)) &&
-      (!lib.res || m.resolution === lib.res) && (!lib.show || String(m.show_id) === lib.show));
+      (!lib.res || m.resolution === lib.res) && (!lib.show || String(m.show_id) === lib.show) &&
+      (!lib.watched || m.watched === (lib.watched === "1")));
     rows = rows.slice().sort((a, b) => {
       const x = sortVal(a, lib.sort), y = sortVal(b, lib.sort);
       return (x > y ? 1 : x < y ? -1 : 0) * lib.dir;
@@ -682,9 +844,10 @@
     $("#libCount").textContent = `${fmt(rows.length)} of ${plural(R.library.length, "file")}`;
     const body = $("#libBody");
     if (!rows.length) { body.innerHTML = `<div class="empty card">No episodes match these filters.</div>`; return; }
-    body.innerHTML = `<div class="card table-wrap"><table><thead><tr>${COLS.map(([k, l, c]) =>
+    shown.lib = rows;
+    body.innerHTML = `${R.live ? `<p class="section-sub">Tick episodes (the box in the heading ticks every match), then use the bar at the bottom to mark them watched or unwatched in Plex.</p>` : ""}<div class="card table-wrap"><table><thead><tr>${selHead("lib")}${COLS.map(([k, l, c]) =>
         `<th class="sortable ${c || ""}" data-k="${k}">${l}${lib.sort === k ? `<span class="arrow">${lib.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("")}<th></th>${S.plex ? "<th>Plex</th>" : ""}</tr></thead>
-      <tbody>${rows.slice(0, MAX_ROWS).map(m => `<tr class="row-link" data-path="${esc(m.path)}">${COLS.map(([k, , c]) =>
+      <tbody>${rows.slice(0, MAX_ROWS).map(m => `<tr class="row-link" data-path="${esc(m.path)}">${selCell(m)}${COLS.map(([k, , c]) =>
         `<td class="${c || ""}">${esc(k === "video_bitrate_kbps" ? fmt(m[k]) : m[k] ?? "")}</td>`).join("")}<td>${chips({ upgrade_reasons: m.upgrade_reasons, duplicate: m.duplicate })}</td>${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}</tbody></table>
       ${rows.length > MAX_ROWS ? `<div class="more-rows">Showing the first ${fmt(MAX_ROWS)} of ${fmt(rows.length)}. Search or pick a show to narrow it down.</div>` : ""}</div>`;
     body.querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => {
@@ -700,6 +863,27 @@
     return threshold === 0 ? "Off: bitrate is ignored"
       : `${threshold}% of default: 1080p H.264 below ${at(6000)} kbps, 1080p HEVC below ${at(3000)}, 4K HEVC below ${at(7500)}`;
   }
+  // Tick-box filters: ticks in one row widen the list (2160p or 1080p), separate rows narrow it.
+  const reasonKind = r => r.startsWith("Only") ? "Below 1080p" : r.replace(/ (for|\().*/, "");
+  const FILTERS = [
+    ["Resolution", m => [m.resolution], ["2160p", "1080p", "720p", "SD", "Unknown"]],
+    ["Why", m => m.upgrade_reasons.map(reasonKind), ["Low bitrate", ...[...fixedReasons.values()].flat().map(reasonKind)]],
+    ["HDR", m => [m.hdr], R.library.map(m => m.hdr).sort()],
+    ["Audio", m => [m.audio_codec || "Unknown"], R.library.map(m => m.audio_codec || "Unknown").sort()],
+    ...(S.plex ? [["Watched", m => [m.watched ? "Watched" : "Not watched"], ["Watched", "Not watched"]]] : []),
+  ].map(([name, values, options]) => ({ name, values, options: [...new Set(options)], on: new Set() }));
+  let showAll = false;
+  const passes = (m, skip) => FILTERS.every(f => f === skip || !f.on.size || f.values(m).some(v => f.on.has(v)));
+  // The file details the original script listed, plus why the file is flagged. [key, label, class, cell text]
+  const UP_COLS = [
+    ["title", "Show"], ["ep_label", "Episode"], ["episode_title", "Title"], ["resolution", "Res"], ["hdr", "HDR"],
+    ["color_depth", "Bit depth", "num", m => m.color_depth ? `${m.color_depth}-bit` : ""], ["aspect_ratio", "Aspect"],
+    ["video_codec", "Codec"], ["kbps", "Video kbps", "num", m => fmt(m.video_bitrate_kbps || m.overall_bitrate_kbps)],
+    ["audio_codec", "Audio"], ["audio_channels", "Ch"], ["size_gb", "GB", "num", m => m.size_gb.toFixed(2)],
+    ...(S.plex ? [["watched_label", "Watched"]] : []),
+    ["why", "Why", "why", m => m.upgrade_reasons.join("; ")], ["path", "File", "path"],
+  ];
+  const up = { sort: "title", dir: 1 };
   function renderUpgradeControls() {
     $("#tab-upgrades").innerHTML = `
       <h2 class="section">Upgrade candidates</h2>
@@ -708,6 +892,11 @@
         <input type="range" id="threshold" min="0" max="200" step="5" value="${threshold}" aria-describedby="thresholdText">
         <span id="thresholdText" aria-live="polite">${esc(thresholdLabel())}</span>
         <label class="stereo"><input type="checkbox" id="flagStereo"${flagStereo ? " checked" : ""}> Flag stereo-only audio</label></div>
+      <div class="filters" id="upFilters">${FILTERS.map((f, i) => `<fieldset><legend>${f.name}</legend>${f.options.map(o =>
+        `<label><input type="checkbox" data-f="${i}" value="${esc(o)}"> ${esc(o)} <span></span></label>`).join("")}</fieldset>`).join("")}</div>
+      <div class="toolbar"><label><input type="checkbox" id="upAll"> Include episodes that aren't flagged for upgrade</label>
+        <div class="seg"><button id="upClear">Clear filters</button></div>
+        <span class="spacer"></span><span class="result-count" id="upCount" aria-live="polite"></span></div>
       <div id="upgradeList"></div>`;
     let pending = 0;
     const rerate = () => {
@@ -729,17 +918,50 @@
       try { localStorage.setItem("tc-stereo", flagStereo ? "1" : "0"); } catch (err) { /* storage blocked: fine */ }
       rerate();
     });
+    $("#upFilters").addEventListener("change", e => {
+      FILTERS[e.target.dataset.f].on[e.target.checked ? "add" : "delete"](e.target.value);
+      renderUpgrades();
+    });
+    $("#upgradeList").addEventListener("click", e => {
+      const th = e.target.closest("th.sortable"); if (!th) return;
+      const k = th.dataset.k;
+      up.dir = up.sort === k ? -up.dir : (["title", "ep_label", "episode_title", "why", "path", "aspect_ratio"].includes(k) ? 1 : -1);
+      up.sort = k; renderUpgrades();
+    });
+    $("#upAll").addEventListener("change", e => { showAll = e.target.checked; renderUpgrades(); });
+    $("#upClear").addEventListener("click", () => {
+      FILTERS.forEach(f => f.on.clear());
+      $("#upFilters").querySelectorAll("input").forEach(x => { x.checked = false; });
+      $("#upAll").checked = showAll = false;
+      renderUpgrades();
+    });
   }
   function renderUpgrades() {
-    const perShow = new Map();
-    for (const m of upgrades) perShow.set(m.title, (perShow.get(m.title) || 0) + 1);
-    $("#upgradeList").innerHTML = upgrades.length ? `
-      <p class="section-sub">${plural(upgrades.length, "episode")} in ${plural(perShow.size, "show")}.</p>
-      <div class="card table-wrap"><table><thead><tr><th>Show</th><th>Episode</th><th>Res</th><th>Codec</th><th class="num">Video kbps</th><th>Audio</th><th>Why</th>${S.plex ? "<th>Plex</th>" : ""}</tr></thead><tbody>
-        ${upgrades.map(m => `<tr class="row-link" data-path="${esc(m.path)}"><td>${esc(m.title)}</td><td>${esc(m.ep_label)}</td><td>${esc(m.resolution)}</td>
-          <td>${esc(m.video_codec || "")}</td><td class="num">${fmt(m.video_bitrate_kbps || m.overall_bitrate_kbps)}</td>
-          <td>${esc([m.audio_codec, m.audio_channels].filter(Boolean).join(" "))}</td><td>${esc(m.upgrade_reasons.join("; "))}</td>${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}
-      </tbody></table></div>` : `<div class="empty card">No upgrade candidates. Everything meets the quality thresholds.</div>`;
+    const pool = showAll ? R.library : upgrades;
+    const val = m => up.sort === "kbps" ? m.video_bitrate_kbps || m.overall_bitrate_kbps
+      : up.sort === "why" ? m.upgrade_reasons.join("; ").toLowerCase() : sortVal(m, up.sort);
+    const rows = pool.filter(m => passes(m)).sort((a, b) => {
+      const x = val(a) ?? -Infinity, y = val(b) ?? -Infinity;
+      return (x > y ? 1 : x < y ? -1 : 0) * up.dir || sortVal(a, "title").localeCompare(sortVal(b, "title"));
+    });
+    shown.up = rows;
+    const shows = new Set(rows.map(m => m.title)).size;
+    $("#upCount").textContent = `${fmt(rows.length)} of ${plural(pool.length, "file")} · ${plural(shows, "show")}`;
+    // Each count is what you'd see from that tick, given the ticks in the other rows.
+    $("#upFilters").querySelectorAll("input").forEach(x => {
+      const f = FILTERS[x.dataset.f];
+      const n = pool.filter(m => passes(m, f) && f.values(m).includes(x.value)).length;
+      x.nextElementSibling.textContent = fmt(n);
+      x.parentElement.classList.toggle("none", !n);
+    });
+    $("#upgradeList").innerHTML = rows.length ? `
+      <div class="card table-wrap"><table><thead><tr>${selHead("up")}${UP_COLS.map(([k, l, c]) =>
+          `<th class="sortable ${c || ""}" data-k="${k}">${l}${up.sort === k ? `<span class="arrow">${up.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("")}${S.plex ? "<th>Plex</th>" : ""}</tr></thead><tbody>
+        ${rows.slice(0, MAX_ROWS).map(m => `<tr class="row-link" data-path="${esc(m.path)}">${selCell(m)}${UP_COLS.map(([k, , c, cell]) =>
+          `<td class="${c || ""}">${esc(cell ? cell(m) : m[k] ?? "")}</td>`).join("")}${S.plex ? `<td>${playCell(m)}</td>` : ""}</tr>`).join("")}
+      </tbody></table>
+      ${rows.length > MAX_ROWS ? `<div class="more-rows">Showing the first ${fmt(MAX_ROWS)} of ${fmt(rows.length)}. Tick filters to narrow it down.</div>` : ""}</div>`
+      : `<div class="empty card">${pool.length ? "No episodes match these filters." : "No upgrade candidates. Everything meets the quality thresholds."}</div>`;
   }
   function renderUnmatched() {
     $("#tab-unmatched").innerHTML = `
@@ -759,12 +981,15 @@
     $("#drawerRoot .close").focus();
   }
   function openShow(s) {
+    reopen = () => openShow(s);
     const files = (filesByShow.get(s.id) || []);
+    const inPlex = files.filter(m => m.plex_keys.length), allSeen = inPlex.length && inPlex.every(m => m.watched);
     openDrawer(`<div class="top">${poster(s)}<div>
         <h2>${esc(s.name)}</h2>
         <div class="y" style="color:var(--text-secondary)">${[s.year, s.status, s.rating && "★ " + Number(s.rating).toFixed(1)].filter(Boolean).map(esc).join(" · ")}</div>
         <p class="ov">${esc(s.overview || "")}</p>
         ${s.plex_url ? `<a class="btn-play" href="${esc(s.plex_url)}" target="_blank" rel="noopener" data-plex>▶ Open in Plex</a>` : ""}
+        ${R.live && inPlex.length ? `<button class="btn-watch" data-watch-show="${s.id}" data-to="${allSeen ? 0 : 1}">${allSeen ? `Mark all ${plural(inPlex.length, "file")} unwatched` : `✓ Mark all ${plural(inPlex.length, "file")} watched`}</button>` : ""}
         <a href="${TMDB(s.id)}" target="_blank" rel="noopener">Open on TMDB ↗</a>
       </div></div>
       ${s.numbering_mismatch ? `<div class="reasons"><b>Episode numbers don't match TMDB</b><ul><li>${s.unplaced} of ${s.files} files fit no episode of this TMDB show, so the missing list below can't be trusted. Check the match on TMDB; fix it in <code>overrides.csv</code> or with Plex's Fix Match.</li></ul></div>` : ""}
@@ -781,16 +1006,19 @@
       </tbody></table></div>`, s.name);
   }
   function openFile(m) {
+    reopen = () => openFile(m);
     const s = showById.get(m.show_id);
     openDrawer(`<div class="top">${poster(s || m)}<div>
         <h2>${esc(m.title)} ${esc(m.ep_label)}</h2>
         <div class="y" style="color:var(--text-secondary)">${[m.episode_title, m.air_date && "aired " + m.air_date].filter(Boolean).map(esc).join(" · ")}</div>
         ${chips(m)}
         ${m.plex_url ? `<a class="btn-play" href="${esc(m.plex_url)}" target="_blank" rel="noopener" data-plex>▶ Play in Plex</a>` : ""}
+        ${R.live && m.plex_keys.length ? `<button class="btn-watch" data-watch="${esc(m.path)}" data-to="${m.watched ? 0 : 1}">${m.watched ? "Mark unwatched" : "✓ Mark watched"}</button>` : ""}
         ${s ? `<a href="#" data-show="${s.id}">All episodes of ${esc(s.name)}</a>` : ""}
       </div></div>
       ${m.upgrade_reasons.length ? `<div class="reasons"><b>Upgrade candidate</b><ul>${m.upgrade_reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>` : ""}
       <dl>
+        ${row("Watched", m.watched_label)}
         ${row("Resolution", m.width ? `${m.resolution} (${m.width}×${m.height})` : m.resolution)}
         ${row("Video codec", m.video_codec)}
         ${row("Video bitrate", m.video_bitrate_kbps && fmt(m.video_bitrate_kbps) + " kbps")}
@@ -807,7 +1035,8 @@
       </dl>`, `${m.title} ${m.ep_label}`);
   }
   document.addEventListener("click", e => {
-    if (e.target.closest("[data-close]")) { $("#drawerRoot").innerHTML = ""; return; }
+    if (e.target.closest("[data-close]")) { $("#drawerRoot").innerHTML = ""; reopen = null; return; }
+    if (e.target.closest("input, button")) return;   // tick boxes and buttons inside rows
     const sh = e.target.closest("[data-show]");
     if (sh && !e.target.closest("[data-plex]")) { e.preventDefault(); const s = showById.get(+sh.dataset.show); if (s) openShow(s); return; }
     if (e.target.closest("a")) return;
