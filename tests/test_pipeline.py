@@ -156,3 +156,15 @@ def test_double_episode_is_watched_only_when_both_halves_are(tmp_path):
     conn.execute("UPDATE plex_parts SET view_count = 1")
     [row] = build_report(conn)["library"]
     assert row["watched"] and row["watched_on"] == dt.date.fromtimestamp(1_700_000_000).isoformat()
+
+
+def test_added_date_is_plexs_or_else_the_files():
+    conn = db.connect(":memory:")
+    for ep in (1, 2):
+        db.upsert_file(conn, {"path": f"/tv/Show/e{ep}.mkv", "size_bytes": 500, "mtime": 1_700_000_000},
+                       {"show": "Show", "year": None, "season": 1, "episodes": [ep]})
+    db.store_plex(conn, "srv", [{"basename": "e1.mkv", "size_bytes": 500, "rating_key": "5", "show_rating_key": "1",
+                                 "show_title": "Show", "season": 1, "episode": 1, "tmdb_id": None, "tvdb_id": None,
+                                 "imdb_id": None, "added_at": 1_600_000_000}])
+    assert [r["added_on"] for r in build_report(conn)["library"]] == [
+        dt.date.fromtimestamp(t).isoformat() for t in (1_600_000_000, 1_700_000_000)]

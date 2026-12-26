@@ -284,6 +284,8 @@
   th .arrow { font-size: 10px; margin-left: 3px; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr:hover { background: var(--surface-2); }
+  .grid-2 + .grid-2 { margin-top: 16px; }
+  td.date { white-space: nowrap; }
   td.why { min-width: 260px; }
   td.path { color: var(--text-secondary); font-size: 12px; word-break: break-all; min-width: 240px; }
   .row-link { cursor: pointer; }
@@ -678,6 +680,23 @@
         </tbody></table></div>` : `<div class="empty">Nothing watched yet.</div>`}</div>
     </div>`;
   }
+  // One row per show and day, so a whole new season doesn't push everything else off the list.
+  function renderAdded() {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const batches = new Map();
+    for (const m of R.library) {
+      const k = `${m.added_on}|${m.show_id || m.title}`;
+      (batches.get(k) || batches.set(k, []).get(k)).push(m);
+    }
+    const newest = [...batches.values()].sort((a, b) => b[0].added_on.localeCompare(a[0].added_on)).slice(0, 12);
+    const what = b => b.length === 1 ? `${b[0].ep_label || ""} ${b[0].episode_title || ""}`
+      : `${plural(b.length, "file")}${b[0].ep_label ? `, ${b[0].ep_label} to ${b[b.length - 1].ep_label}` : ""}`;
+    return `<div class="grid-2" style="grid-template-columns:1fr"><div class="card panel"><h2>Recently added</h2>
+      <p class="caption">${plural(R.library.filter(m => m.added_on >= since).length, "file")} added in the last 30 days. For the full list, sort the Episodes tab by Added.</p>
+      <div class="table-wrap"><table><thead><tr><th>Show</th><th>Episodes</th><th>Added</th></tr></thead><tbody>
+        ${newest.map(b => `<tr class="row-link" ${b.length > 1 && b[0].show_id ? `data-show="${b[0].show_id}"` : `data-path="${esc(b[0].path)}"`}><td>${esc(b[0].title)}</td><td>${esc(what(b))}</td><td>${esc(b[0].added_on)}</td></tr>`).join("")}
+      </tbody></table></div></div></div>`;
+  }
   function renderOverview() {
     const W = S.plex ? watchedSummary() : null;
     const nearly = checked.filter(s => s.gaps).slice().sort((a, b) => a.gaps - b.gaps || a.name.localeCompare(b.name)).slice(0, 12);
@@ -704,6 +723,7 @@
         <div class="card panel"><h2>Files by best audio track</h2><p class="caption">Highest-quality track in each file</p>
           ${hbar(topN(R.breakdowns.audio, 7), S.files)}</div>
       </div>
+      ${renderAdded()}
       ${W ? renderWatched(W) : ""}
       <div class="grid-2">
       <div class="card panel">
@@ -806,7 +826,7 @@
   const COLS = [
     ["title", "Show"], ["ep_label", "Episode"], ["episode_title", "Title"], ["resolution", "Res"], ["video_codec", "Codec"],
     ["video_bitrate_kbps", "Video kbps", "num"], ["audio_codec", "Audio"], ["audio_channels", "Ch"], ["size_gb", "GB", "num"],
-    ...(S.plex ? [["watched_label", "Watched"]] : []),
+    ["added_on", "Added", "date"], ...(S.plex ? [["watched_label", "Watched"]] : []),
   ];
   const RES_RANK = { "2160p": 4, "1080p": 3, "720p": 2, "SD": 1, "Unknown": 0 };
   function sortVal(m, key) {
@@ -880,7 +900,7 @@
     ["color_depth", "Bit depth", "num", m => m.color_depth ? `${m.color_depth}-bit` : ""], ["aspect_ratio", "Aspect"],
     ["video_codec", "Codec"], ["kbps", "Video kbps", "num", m => fmt(m.video_bitrate_kbps || m.overall_bitrate_kbps)],
     ["audio_codec", "Audio"], ["audio_channels", "Ch"], ["size_gb", "GB", "num", m => m.size_gb.toFixed(2)],
-    ...(S.plex ? [["watched_label", "Watched"]] : []),
+    ["added_on", "Added", "date"], ...(S.plex ? [["watched_label", "Watched"]] : []),
     ["why", "Why", "why", m => m.upgrade_reasons.join("; ")], ["path", "File", "path"],
   ];
   const up = { sort: "title", dir: 1 };
@@ -1018,6 +1038,7 @@
       </div></div>
       ${m.upgrade_reasons.length ? `<div class="reasons"><b>Upgrade candidate</b><ul>${m.upgrade_reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul></div>` : ""}
       <dl>
+        ${row("Added", m.added_on)}
         ${row("Watched", m.watched_label)}
         ${row("Resolution", m.width ? `${m.resolution} (${m.width}×${m.height})` : m.resolution)}
         ${row("Video codec", m.video_codec)}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import time
 
 from . import db
@@ -28,7 +29,7 @@ UNMATCHED = ["/media/TV/_Unsorted/Family.Camping.Trip.2022.mkv", "/media/TV/_Uns
 
 
 def _file(path, profile, minutes=48, size_gb=1.6):
-    return {"path": path, "size_bytes": int(size_gb * 1024 ** 3), "mtime": time.time(), **profile,
+    return {"path": path, "size_bytes": int(size_gb * 1024 ** 3), "mtime": time.time() - sum(os.path.dirname(path).encode()) % 400 * 86400, **profile,
             "resolution": resolution_label(profile["width"], profile["height"]),
             "overall_bitrate_kbps": int(size_gb * 1024 ** 3 * 8 / (minutes * 60) / 1000),
             "aspect_ratio": "1.78:1", "frame_rate": 23.976, "duration_min": float(minutes),
