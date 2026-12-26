@@ -144,6 +144,9 @@ def build_report(conn, today: dt.date | None = None, demo: bool = False) -> dict
             "watched": bool(parts) and all(p["view_count"] for p in parts),
             "watched_on": max((dt.date.fromtimestamp(p["last_viewed_at"]).isoformat() for p in parts
                                if p["view_count"] and p["last_viewed_at"]), default=None),
+            # When Plex first saw the episode; the file's own date if Plex doesn't have it.
+            "added_on": dt.date.fromtimestamp(max((p["added_at"] or 0 for p in parts), default=0)
+                                              or f["mtime"]).isoformat(),
         })
     library.sort(key=lambda r: (r["title"].lower(), r["season"] if r["season"] is not None else 9999,
                                 r["episodes"][:1] or [0], r["file_name"].lower()))

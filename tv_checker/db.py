@@ -109,7 +109,7 @@ def connect(path: str = "tv_checker.db") -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    for col in ("view_count INTEGER", "last_viewed_at INTEGER"):  # caches made before watched status existed
+    for col in ("view_count INTEGER", "last_viewed_at INTEGER", "added_at INTEGER"):  # for caches made before these
         try:
             conn.execute(f"ALTER TABLE plex_parts ADD COLUMN {col}")
         except sqlite3.OperationalError:
@@ -218,9 +218,10 @@ def store_plex(conn, machine_id: str, rows: list[dict]) -> None:
     conn.execute("DELETE FROM plex_parts")
     conn.executemany(
         "INSERT INTO plex_parts (basename, size_bytes, rating_key, show_rating_key, show_title, season, episode,"
-        " tmdb_id, tvdb_id, imdb_id, view_count, last_viewed_at) VALUES (:basename, :size_bytes, :rating_key,"
-        " :show_rating_key, :show_title, :season, :episode, :tmdb_id, :tvdb_id, :imdb_id, :view_count, :last_viewed_at)",
-        [{"view_count": 0, "last_viewed_at": None, **r} for r in rows],
+        " tmdb_id, tvdb_id, imdb_id, view_count, last_viewed_at, added_at) VALUES (:basename, :size_bytes, :rating_key,"
+        " :show_rating_key, :show_title, :season, :episode, :tmdb_id, :tvdb_id, :imdb_id, :view_count, :last_viewed_at,"
+        " :added_at)",
+        [{"view_count": 0, "last_viewed_at": None, "added_at": None, **r} for r in rows],
     )
     set_meta(conn, "plex_machine_id", machine_id)
 

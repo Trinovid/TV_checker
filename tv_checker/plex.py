@@ -119,6 +119,7 @@ def parse_episode(item: dict, show_ids: tuple) -> list[dict]:
                 "imdb_id": imdb_id,
                 "view_count": item.get("viewCount") or 0,
                 "last_viewed_at": item.get("lastViewedAt"),
+                "added_at": item.get("addedAt"),
             })
     return rows
 
